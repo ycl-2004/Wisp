@@ -7,19 +7,21 @@ struct ConversationListView: View {
     @EnvironmentObject var store: ConversationStore
     @State private var pendingDelete: Conversation?
     @State private var searchText = ""
+    @FocusState private var searchFocused: Bool
 
-    private var filteredConversations: [Conversation] {
+    /// 最近用过的排在前面（不是按创建顺序），搜索匹配标题和正文。
+    static func listed(_ conversations: [Conversation], matching searchText: String) -> [Conversation] {
         let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        guard !query.isEmpty else { return store.conversations }
-        return store.conversations.filter { conversation in
+        let matches = query.isEmpty ? conversations : conversations.filter { conversation in
             conversation.displayTitle.lowercased().contains(query) ||
             conversation.messages.contains { $0.text.lowercased().contains(query) }
         }
+        return matches.sorted { $0.updatedAt > $1.updatedAt }
     }
 
     var body: some View {
         // 过滤要扫每条对话的全文，body 里只算一次，别在 isEmpty 和 ForEach 各算一遍。
-        let filtered = filteredConversations
+        let filtered = Self.listed(store.conversations, matching: searchText)
 
         VStack(alignment: .leading, spacing: 0) {
             toolbar
@@ -138,6 +140,9 @@ struct ConversationListView: View {
             TextField("搜索对话标题或内容…", text: $searchText)
                 .textFieldStyle(.plain)
                 .font(DS.meta)
+                .focused($searchFocused)
+                // 打开历史多半是为了找某一条，直接能打字。
+                .onAppear { searchFocused = true }
 
             if !searchText.isEmpty {
                 Button {

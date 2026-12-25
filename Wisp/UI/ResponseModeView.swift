@@ -170,6 +170,16 @@ struct ResponseModeSettings: View {
     }
 }
 
+extension ModelCatalog {
+    /// 绑定的模型在别处换掉之后（面板头部、切换服务商），自定义输入框该是什么样。
+    /// 返回 nil：是这个输入框自己写进去的，不动它。
+    static func resyncedCustomField(value: String, typed: String,
+                                    presets: [Preset]) -> (custom: Bool, text: String)? {
+        guard value != typed.trimmingCharacters(in: .whitespacesAndNewlines) else { return nil }
+        return (isCustom(value, in: presets), value)
+    }
+}
+
 private struct ResponseModeModelPicker: View {
     let presets: [ModelCatalog.Preset]
     let placeholder: String
@@ -217,11 +227,16 @@ private struct ResponseModeModelPicker: View {
             }
         }
         .onAppear {
-            custom = !value.isEmpty && !presets.contains(where: { $0.slug == value })
+            custom = ModelCatalog.isCustom(value, in: presets)
             customText = value
         }
+        .onChange(of: value) {
+            guard let field = ModelCatalog.resyncedCustomField(value: value, typed: customText,
+                                                               presets: presets) else { return }
+            (custom, customText) = field
+        }
         .onChange(of: presets.map(\.slug)) {
-            custom = !value.isEmpty && !presets.contains(where: { $0.slug == value })
+            custom = ModelCatalog.isCustom(value, in: presets)
             if custom { customText = value }
         }
     }

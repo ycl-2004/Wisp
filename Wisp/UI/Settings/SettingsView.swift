@@ -258,6 +258,8 @@ struct CompactStepper: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        // 按住连续增减：上限能到几百，一下一下点太慢。
+        .buttonRepeatBehavior(.enabled)
         .foregroundStyle(enabled ? Color.secondary : Color.primary.opacity(0.24))
         .disabled(!enabled)
         .accessibilityLabel(Text(label))

@@ -58,10 +58,14 @@ struct ChatInput: NSViewRepresentable {
         textView.isEditable = isEnabled
         textView.isSelectable = isEnabled
 
-        if textView.string != text {
+        // 输入法组字中的字母只在输入框里，还没进 `text`。组字时面板重绘（比如回答正在流式输出）
+        // 不能拿旧文字盖掉它；`text` 本身变了（发送后清空、填入草稿）才照写。
+        let composing = textView.hasMarkedText() && text == context.coordinator.lastText
+        if textView.string != text, !composing {
             textView.string = text
             textView.needsDisplay = true
         }
+        context.coordinator.lastText = text
         context.coordinator.scheduleMeasurement()
         if context.coordinator.lastFocusRequest != focusRequest {
             context.coordinator.lastFocusRequest = focusRequest
@@ -108,11 +112,14 @@ struct ChatInput: NSViewRepresentable {
         weak var textView: PlaceholderTextView?
         weak var scrollView: NSScrollView?
         var lastFocusRequest = -1
+        /// 上一次两边对上的文字。
+        var lastText = ""
 
         init(_ parent: ChatInput) { self.parent = parent }
 
         func textDidChange(_ notification: Notification) {
             guard let textView = notification.object as? NSTextView else { return }
+            lastText = textView.string
             parent.text = textView.string
             textView.needsDisplay = true
             scheduleMeasurement()

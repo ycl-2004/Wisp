@@ -236,6 +236,7 @@ struct ChatView: View {
                 .textSelection(.enabled)
                 .help(Text(error))
             Spacer(minLength: 0)
+            ErrorDetailButton(message: error) { model.copyToPasteboard($0) }
             if let tab = model.errorSettingsTab {
                 Button("打开设置") {
                     settingsTab = tab
@@ -267,7 +268,7 @@ struct ChatView: View {
                               : String(localized: "问点什么…  Return 发送，Shift+Return 换行"),
                           isEnabled: !inputDisabled && !model.isPreparingResponse,
                           onSubmit: { model.send() },
-                          onEscape: { PanelController.shared.hide() },
+                          onEscape: { PanelController.shared.escape() },
                           focusRequest: $focusRequest,
                           measuredHeight: $inputHeight)
                     .frame(height: inputHeight)
@@ -630,7 +631,7 @@ private struct MessageRow: View {
                 .accessibilityLabel(Text("深入重答"))
             }
 
-            if message.role == .assistant, !message.text.isEmpty {
+            if !message.text.isEmpty {
                 Button {
                     model.copyToPasteboard(message.text)
                     copied = true
@@ -653,10 +654,50 @@ private struct MessageRow: View {
                 .buttonStyle(.plain)
                 .foregroundStyle(copied ? Color.accentColor : Color.secondary.opacity(0.7))
                 .contentShape(Rectangle())
-                .accessibilityLabel(Text("复制回答"))
-                .help("复制回答")
+                .accessibilityLabel(Text(message.role == .user ? "复制提问" : "复制回答"))
+                .help(message.role == .user ? "复制提问" : "复制回答")
             }
         }
         .frame(minHeight: 16)
+    }
+}
+
+/// 错误行只放得下两行：这里看完整的那段，也能复制。
+private struct ErrorDetailButton: View {
+    let message: String
+    let copy: (String) -> Void
+    @State private var shown = false
+    @State private var copied = false
+
+    var body: some View {
+        Button { shown = true } label: {
+            Image(systemName: "arrow.up.left.and.arrow.down.right")
+        }
+        .buttonStyle(IconButtonStyle(size: 9))
+        .accessibilityLabel(Text("查看完整错误"))
+        .help("查看完整错误")
+        .popover(isPresented: $shown) {
+            VStack(alignment: .leading, spacing: 8) {
+                ScrollView {
+                    Text(message)
+                        .font(DS.meta)
+                        .textSelection(.enabled)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                // 短的错误按内容高，长的到头了滚动。
+                .frame(maxHeight: 240)
+                .fixedSize(horizontal: false, vertical: true)
+                Button(copied ? "已复制" : "复制") {
+                    copy(message)
+                    copied = true
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.4) { copied = false }
+                }
+                .controlSize(.small)
+            }
+            .padding(DS.gutter)
+            .frame(width: 320, alignment: .leading)
+            .background(ScreenPrivacyWindow())
+        }
     }
 }

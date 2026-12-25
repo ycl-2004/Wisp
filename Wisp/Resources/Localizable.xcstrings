@@ -2842,22 +2842,6 @@
         }
       }
     },
-    "超出上限时保留开头和结尾，并标记省略。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Over the limit, Wisp keeps the beginning and end and marks the omission."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "超出上限时保留开头和结尾，并标记省略。"
-          }
-        }
-      }
-    },
     "排除后不截图，也不读取浏览器页面；整屏截图和演示屏画面里也会被挖掉。": {
       "localizations": {
         "en": {
@@ -9904,6 +9888,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "发送时不附带屏幕截图，也不读取网页正文。直接提问即可。"
+          }
+        }
+      }
+    },
+    "复制提问": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy question"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "复制提问"
+          }
+        }
+      }
+    },
+    "查看完整错误": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show full error"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "查看完整错误"
           }
         }
       }

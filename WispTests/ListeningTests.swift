@@ -37,6 +37,19 @@ final class ListeningTests: XCTestCase {
         XCTAssertFalse(model.isCollapsed)
     }
 
+    /// Esc 先关历史列表，再按一次才关面板。
+    @MainActor
+    func testEscapeClosesTheHistoryListBeforeThePanel() {
+        let model = AssistantModel.shared
+        let list = model.showsConversationList
+        defer { model.showsConversationList = list }
+        model.showsConversationList = true
+
+        PanelController.shared.escape()
+
+        XCTAssertFalse(model.showsConversationList)
+    }
+
     func testMicrophoneBufferCopyOwnsSamplesAndPreservesBothChannels() throws {
         let format = try XCTUnwrap(AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 2))
         let original = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 128))

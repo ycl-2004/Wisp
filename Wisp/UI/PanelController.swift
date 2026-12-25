@@ -97,6 +97,15 @@ final class PanelController: NSObject, NSWindowDelegate {
         }
     }
 
+    /// Esc：历史列表开着就先关它，再按一次才关面板。
+    func escape() {
+        if AssistantModel.shared.showsConversationList {
+            AssistantModel.shared.showsConversationList = false
+        } else {
+            hide()
+        }
+    }
+
     func hide() {
         presentationGeneration = UUID()
         PushToTalk.shared.cancel()
@@ -334,7 +343,7 @@ final class PanelController: NSObject, NSWindowDelegate {
             backing: .buffered,
             defer: false
         )
-        panel.onCancel = { PanelController.shared.hide() }
+        panel.onCancel = { PanelController.shared.escape() }
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.hasShadow = true

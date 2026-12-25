@@ -248,6 +248,46 @@ extension ResponseModeTests {
                        "Keep at most 1 conversation")
     }
 
+    /// 历史列表按最近使用排序，不按创建顺序；搜索结果同样。
+    @MainActor
+    func testConversationListShowsTheMostRecentlyUsedFirst() {
+        func conversation(_ title: String, at seconds: TimeInterval) -> Conversation {
+            Conversation(title: title, updatedAt: Date(timeIntervalSince1970: seconds))
+        }
+        let all = [conversation("alpha", at: 1), conversation("beta", at: 3), conversation("alpine", at: 2)]
+        XCTAssertEqual(ConversationListView.listed(all, matching: "").map(\.title), ["beta", "alpine", "alpha"])
+        XCTAssertEqual(ConversationListView.listed(all, matching: " ALP ").map(\.title), ["alpine", "alpha"])
+    }
+
+    /// 面板头部换了模型，设置页的自定义框要跟着换，不然改一个字就把旧模型写回去。
+    func testCustomModelFieldFollowsAChoiceMadeElsewhere() {
+        let presets = [ModelCatalog.Preset(slug: "listed", title: "Listed", note: "")]
+        // 自己正在打字（写回去的只是去掉了首尾空格），清空重填也一样：不动输入框。
+        XCTAssertNil(ModelCatalog.resyncedCustomField(value: "my-model", typed: "my-model ", presets: presets))
+        XCTAssertNil(ModelCatalog.resyncedCustomField(value: "", typed: "", presets: presets))
+        let listed = ModelCatalog.resyncedCustomField(value: "listed", typed: "my-model", presets: presets)
+        XCTAssertEqual(listed?.custom, false)
+        XCTAssertEqual(listed?.text, "listed")
+        let other = ModelCatalog.resyncedCustomField(value: "other", typed: "my-model", presets: presets)
+        XCTAssertEqual(other?.custom, true)
+        XCTAssertEqual(other?.text, "other")
+    }
+
+    /// 测试连接要几秒，回来时配置变了就不能拿旧结果说事。凡是会改请求的设置都算变了。
+    func testEverySettingThatChangesAConnectionTestChangesItsIdentity() {
+        let base = ProviderConfig(kind: .openAICompatible, baseURL: "http://a/v1", apiKey: "k", model: "m",
+                                  cliProvider: .codex, cliPath: "", responseMode: .quick)
+        let changes: [(inout ProviderConfig) -> Void] = [
+            { $0.kind = .ollama }, { $0.baseURL = "http://b/v1" }, { $0.apiKey = "other" }, { $0.model = "n" },
+            { $0.cliProvider = .agy }, { $0.cliPath = "/usr/local/bin/x" }, { $0.responseMode = .deep },
+        ]
+        for change in changes {
+            var changed = base
+            change(&changed)
+            XCTAssertNotEqual(changed.testIdentity, base.testIdentity)
+        }
+    }
+
     /// A re-answer reads the page again only when the question was about the page still open.
     func testReanswerRereadsOnlyTheSamePage() {
         func snapshot(bundle: String?, url: String?) -> ContextSnapshot {

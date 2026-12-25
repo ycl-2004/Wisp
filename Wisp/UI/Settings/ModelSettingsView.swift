@@ -476,15 +476,7 @@ struct ModelSettingsView: View {
             testResult = (ok: false, message: String(localized: "API Key 没能存进钥匙串，这次输入没有保存下来。"))
             return
         }
-        // 测的是两个模式真正会发出去的模型。本地 CLI 只检查能否启动、与模型无关，测一次就够。
-        let models = ActiveModels(settings: settings, state: modelState)
-        var configs: [ProviderConfig] = []
-        for mode in ResponseMode.allCases {
-            var config = models.config(for: mode)
-            if kind == .openAICompatible { config.apiKey = trimmedKey }
-            let alreadyCovered = kind == .codexCLI ? !configs.isEmpty : configs.contains { $0.model == config.model }
-            if !alreadyCovered { configs.append(config) }
-        }
+        let configs = testConfigs(apiKey: trimmedKey)
         Task {
             var failures: [String] = []
             for config in configs {
@@ -495,18 +487,41 @@ struct ModelSettingsView: View {
                     failures.append(configs.count > 1 ? "\(config.model)：\(message)" : message)
                 }
             }
+            testing = false
+            // 这几秒里换了服务商、地址、模型或 Key，这份结果说的就不是眼前的配置了。
+            let current = testConfigs(apiKey: apiKey.trimmingCharacters(in: .whitespacesAndNewlines))
+            guard current.map(\.testIdentity) == configs.map(\.testIdentity) else { return }
             if !failures.isEmpty {
                 testResult = (false, failures.joined(separator: "\n"))
             } else if kind == .codexCLI {
-                testResult = (true, String(localized: "\(settings.cliProvider.title) 可以运行。"))
+                testResult = (true, String(localized: "\(configs[0].cliProvider.title) 可以运行。"))
             } else if configs.count > 1 {
                 let names = configs.map(\.model).formatted(.list(type: .and))
                 testResult = (true, String(localized: "连接正常，\(names) 都接受图片输入。"))
             } else {
                 testResult = (true, String(localized: "连接正常，这个模型接受图片输入。"))
             }
-            testing = false
         }
+    }
+
+    /// 测的是两个模式真正会发出去的模型。本地 CLI 只检查能否启动、与模型无关，测一次就够。
+    private func testConfigs(apiKey: String) -> [ProviderConfig] {
+        let models = ActiveModels(settings: settings, state: modelState)
+        var configs: [ProviderConfig] = []
+        for mode in ResponseMode.allCases {
+            var config = models.config(for: mode)
+            if kind == .openAICompatible { config.apiKey = apiKey }
+            let alreadyCovered = kind == .codexCLI ? !configs.isEmpty : configs.contains { $0.model == config.model }
+            if !alreadyCovered { configs.append(config) }
+        }
+        return configs
+    }
+}
+
+extension ProviderConfig {
+    /// 一次连接测试测的是什么。任何一项变了，旧结果就作废。
+    var testIdentity: [String] {
+        [kind.rawValue, cliProvider.rawValue, baseURL, cliPath, model, apiKey, responseMode.rawValue]
     }
 }
 
@@ -628,6 +643,12 @@ private struct ModelPickerRow: View {
                 custom = true
                 customText = value
             }
+        }
+        .onChange(of: value) {
+            // 面板头部换了模型：输入框跟着换，不留着旧字（下一次编辑会把它写回去）。
+            guard let field = ModelCatalog.resyncedCustomField(value: value, typed: customText,
+                                                               presets: presets) else { return }
+            (custom, customText) = field
         }
         .onChange(of: presets.map(\.slug)) {
             // 换了服务商，推荐列表整个换掉。当前值在新列表里就退回下拉，
