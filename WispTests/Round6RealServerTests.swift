@@ -89,6 +89,7 @@ final class Round6RealServerTests: XCTestCase {
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent("wisp-round6-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: directory) }
         let script = directory.appendingPathComponent("server.py")
         try Self.serverSource.write(to: script, atomically: true, encoding: .utf8)
 
