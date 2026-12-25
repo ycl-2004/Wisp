@@ -181,6 +181,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
 
+        NSAppleEventManager.shared().setEventHandler(
+            self, andSelector: #selector(handleQuitEvent(_:withReplyEvent:)),
+            forEventClass: AEEventClass(kCoreEventClass), andEventID: AEEventID(kAEQuitApplication))
+
         // 什么时候停用只在 applyShortcutTrigger 里定：停用的名字收不到回调。
         KeyboardShortcuts.onKeyUp(for: .toggleAssistant) {
             Task { @MainActor in
@@ -208,6 +212,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 PanelController.shared.toggle()
             }
         }
+        AdvancedShortcutMonitor.shared.onRecordingChanged = { Self.applyShortcutTrigger() }
 
         // 换触发方式、录下或清掉增强键之后，重新决定标准组合要不要留着。
         shortcutObservation = AppSettings.shared.objectWillChange.sink { _ in
@@ -221,6 +226,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ) { _ in
             MainActor.assumeIsolated { Self.applyShortcutTrigger() }
         }
+        // 系统在辅助功能名单变动时发这条通知，不用等回到 Wisp：刚给完权限，增强快捷键马上能用；
+        // 刚收回，标准组合马上回来兜底。改权限时人在系统设置里，Wisp 不在前台，而应用不在前台时
+        // 跨进程通知默认攒着不送，所以要指明立即送达（带 block 的写法指定不了）。
+        DistributedNotificationCenter.default().addObserver(
+            self, selector: #selector(accessibilityAccessChanged),
+            name: Self.accessibilityChangedNotification, object: nil,
+            suspensionBehavior: .deliverImmediately)
 
         // SwiftUI 的 Menu 每次打开都重建菜单项，所以每次都要重新贴一遍快捷键提示。
         NotificationCenter.default.addObserver(
@@ -233,11 +245,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    private static let accessibilityChangedNotification = Notification.Name("com.apple.accessibility.api")
+
+    /// 通知比权限状态先到，所以晚一秒再读。
+    @objc private func accessibilityAccessChanged() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+            MainActor.assumeIsolated { Self.applyShortcutTrigger() }
+        }
+    }
+
     /// 增强快捷键能用时停用标准组合。Carbon 热键一注册就在全系统吞掉这组键，回调里再判断已经
     /// 晚了：换成双击 Control 之后，⌃⌥Space 不该再被 Wisp 占着。增强键还用不了时保留它兜底。
     /// 按键监听也在这里按当前状态装上或撤掉。
     @MainActor
     static func applyShortcutTrigger() {
+        // 录增强快捷键时系统级热键全部停掉：它们会先把按键吃掉，按下现有的组合（想把它改成
+        // 连按两次）时录制收不到，面板反而弹出来。
+        KeyboardShortcuts.isEnabled = !AdvancedShortcutMonitor.shared.isRecording
         if SummonShortcut.usesEnhanced {
             KeyboardShortcuts.disable(.toggleAssistant)
         } else {
@@ -290,6 +314,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
         MainActor.assumeIsolated { PanelController.shared.show() }
         return true
+    }
+
+    /// 系统的退出请求默认直接进 AppKit，挂着表单时会被它拒掉；接过来走 Wisp 自己的退出入口。
+    @objc private func handleQuitEvent(_ event: NSAppleEventDescriptor, withReplyEvent reply: NSAppleEventDescriptor) {
+        MainActor.assumeIsolated { AppQuit.now() }
     }
 
     func applicationWillTerminate(_ notification: Notification) {

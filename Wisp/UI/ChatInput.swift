@@ -83,6 +83,18 @@ struct ChatInput: NSViewRepresentable {
     }
 
     private static func measuredHeight(for textView: PlaceholderTextView, width: CGFloat) -> CGFloat {
+        // 回答流式输出时面板每秒重排二十多次，每次都会问一遍高度。字和宽度都没变就
+        // 直接给上次的结果，不重排输入框，也不让它跟着重画。
+        let string = textView.string
+        if let last = textView.lastMeasurement, last.width == width, last.string == string {
+            return last.height
+        }
+        let height = computeHeight(for: textView, width: width)
+        textView.lastMeasurement = (string, width, height)
+        return height
+    }
+
+    private static func computeHeight(for textView: PlaceholderTextView, width: CGFloat) -> CGFloat {
         guard let layoutManager = textView.layoutManager,
               let container = textView.textContainer else { return defaultHeight }
 
@@ -142,6 +154,8 @@ struct ChatInput: NSViewRepresentable {
 /// 自己画占位符，并接管 Return / Esc。
 final class PlaceholderTextView: NSTextView {
     var placeholder: String = ""
+    /// 上一次量高度时的字、宽度和结果，见 `ChatInput.measuredHeight`。
+    var lastMeasurement: (string: String, width: CGFloat, height: CGFloat)?
     var onSubmit: () -> Void = {}
     var onEscape: () -> Void = {}
 

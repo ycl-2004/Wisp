@@ -143,7 +143,7 @@ struct CaptureSettingsView: View {
                 }
 
             } header: {
-                SettingsSectionHeader("采集模式")
+                SettingsSectionHeader("采集模式", info: String(localized: "只在深入模式下生效；快速模式只发截图。"))
             }
 
             Section {

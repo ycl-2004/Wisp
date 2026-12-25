@@ -12,12 +12,12 @@ enum OllamaSupport {
         case failed(String)
     }
 
-    static func probe(baseURL: String) async -> Status {
+    static func probe(baseURL: String, timeout: TimeInterval = 4) async -> Status {
         guard let url = OpenAICompatibleProvider.endpoint(baseURL, path: "models") else {
             return .failed(String(localized: "Base URL 格式不对"))
         }
         var request = URLRequest(url: url)
-        request.timeoutInterval = 4
+        request.timeoutInterval = timeout
         do {
             let session = URLSession(configuration: OpenAICompatibleProvider.privateSessionConfiguration(),
                                      delegate: PrivateAPIRedirectPolicy(), delegateQueue: nil)
@@ -32,9 +32,12 @@ enum OllamaSupport {
             }
             return .running(models: models)
         } catch let error as URLError
-            where error.code == .cannotConnectToHost || error.code == .networkConnectionLost
-               || error.code == .timedOut {
+            where error.code == .cannotConnectToHost || error.code == .networkConnectionLost {
             return .notRunning
+        } catch let error as URLError where error.code == .timedOut {
+            // 本机上多半是正忙着加载模型：说成「没在运行」会引人去点「启动 Ollama」，再起一个。
+            // 填的是另一台机器时，也可能是那台机器根本连不上。
+            return .failed(String(localized: "Ollama 没有及时回应：可能正忙着加载模型，或者这个地址连不上。"))
         } catch {
             return .failed(error.localizedDescription)
         }

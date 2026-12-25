@@ -92,9 +92,9 @@ struct OnboardingView: View {
             Image(systemName: "keyboard")
                 .foregroundStyle(.secondary)
             VStack(alignment: .leading, spacing: 2) {
-                Text("呼出快捷键")
+                Text("唤起快捷键")
                     .font(.system(size: 13, weight: .medium))
-                Text("在任何应用里按这个组合键呼出或收起 Wisp。")
+                Text("在任何应用里按这个组合键唤起或收起 Wisp。")
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
             }

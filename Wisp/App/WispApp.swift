@@ -104,7 +104,7 @@ private struct MenuContent: View {
 struct QuitWispButton: View {
     var body: some View {
         Button("退出 Wisp") {
-            NSApplication.shared.terminate(nil)
+            AppQuit.now()
         }
     }
 }

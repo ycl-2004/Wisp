@@ -29,6 +29,10 @@ final class PresentationDisplay: NSObject, ObservableObject, SCStreamOutput, SCS
     private var session: Task<Void, Never>?
     private var sourceID: CGDirectDisplayID = 0
     private var generation = UUID()
+    /// 两轮名单检查之间的那次等待。排除名单一改就提前结束它：刚排除的应用不该在会议画面里多留两秒。
+    private var roundPause: Task<Void, Never>?
+    private var hiddenAtLastRound: Set<String> = []
+    private var settingsObservation: AnyCancellable?
     nonisolated private static let activeIDLock = NSLock()
     private nonisolated(unsafe) static var _activeDisplayID: CGDirectDisplayID?
 
@@ -66,6 +70,12 @@ final class PresentationDisplay: NSObject, ObservableObject, SCStreamOutput, SCS
         generation = token
         NotificationCenter.default.addObserver(self, selector: #selector(layoutChanged),
             name: NSApplication.didChangeScreenParametersNotification, object: nil)
+        settingsObservation = AppSettings.shared.objectWillChange.receive(on: DispatchQueue.main).sink { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, AppSettings.shared.screenCaptureHiddenBundleIDs != self.hiddenAtLastRound else { return }
+                self.roundPause?.cancel()
+            }
+        }
         session = Task {
             do {
                 // WindowServer publishes NSScreen after CoreGraphics attaches the monitor.
@@ -104,7 +114,7 @@ final class PresentationDisplay: NSObject, ObservableObject, SCStreamOutput, SCS
                 // An application include-list also excludes Dock's Mission Control composites.
                 // Newly launched regular apps join the list without ever including Wisp.
                 while true {
-                    try await Task.sleep(for: .seconds(2))
+                    try await pauseBetweenRounds()
                     let current = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false)
                     try Task.checkCancellation()
                     guard layoutIsValid, let source = current.displays.first(where: { $0.displayID == sourceID })
@@ -126,6 +136,7 @@ final class PresentationDisplay: NSObject, ObservableObject, SCStreamOutput, SCS
     /// display so the conference client can keep its chosen source.
     func stop() {
         generation = UUID()
+        settingsObservation = nil
         clearStream()
         NotificationCenter.default.removeObserver(self, name: NSApplication.didChangeScreenParametersNotification, object: nil)
         output?.orderOut(nil)
@@ -169,11 +180,22 @@ final class PresentationDisplay: NSObject, ObservableObject, SCStreamOutput, SCS
         output.setFrame(screen.frame, display: true)
     }
 
+    /// 新启动的应用每两秒收进来一次；排除名单变了就不等，马上进下一轮。
+    private func pauseBetweenRounds() async throws {
+        if AppSettings.shared.screenCaptureHiddenBundleIDs == hiddenAtLastRound {
+            let pause = Task<Void, Never> { _ = try? await Task.sleep(for: .seconds(2)) }
+            roundPause = pause
+            await pause.value
+        }
+        try Task.checkCancellation()
+    }
+
     /// 进会议画面的应用：和整屏截图同一条规则，排除的应用和整屏隐藏的应用不送上去。
-    /// 每一轮都重读设置，演示屏开着时改名单，下一轮就生效。
+    /// 每一轮都重读设置，演示屏开着时改名单，马上生效（见 `pauseBetweenRounds`）。
     private func presentationApps(_ content: SCShareableContent) -> [SCRunningApplication] {
         let ownPID = ProcessInfo.processInfo.processIdentifier
         let hidden = AppSettings.shared.screenCaptureHiddenBundleIDs
+        hiddenAtLastRound = hidden
         return content.applications.filter { app in
             app.processID != ownPID
                 && !ScreenCapturer.isCutOut(bundleID: app.bundleIdentifier,
@@ -217,6 +239,8 @@ final class PresentationDisplay: NSObject, ObservableObject, SCStreamOutput, SCS
     private func clearStream() {
         session?.cancel()
         session = nil
+        roundPause?.cancel()
+        roundPause = nil
         if let old = stream {
             stream = nil
             Task { try? await old.stopCapture() }

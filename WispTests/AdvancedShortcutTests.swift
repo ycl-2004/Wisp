@@ -1,5 +1,6 @@
 import AppKit
 import Carbon.HIToolbox
+import KeyboardShortcuts
 import XCTest
 @testable import Wisp
 
@@ -41,7 +42,7 @@ final class AdvancedShortcutTests: XCTestCase {
 
     @MainActor
     func testClickingOrScrollingWithAModifierHeldIsNotATap() throws {
-        let monitor = AdvancedShortcutMonitor()
+        let monitor = AdvancedShortcutMonitor(mouseButtonIsDown: { false })
         let down = try keyEvent(.flagsChanged, kVK_Command, [.command], at: 1)
         let up = try keyEvent(.flagsChanged, kVK_Command, at: 1.2)
         let tap = candidate(kVK_Command, .modifier)
@@ -59,9 +60,69 @@ final class AdvancedShortcutTests: XCTestCase {
         }
     }
 
+    /// Pressing a modifier in the middle of a drag (⌥ to copy what is being dragged) uses it too.
+    /// No mouse-down arrives while the modifier is held: the button went down before it.
+    @MainActor
+    func testAModifierPressedDuringADragIsNotATap() throws {
+        var dragging = true
+        let monitor = AdvancedShortcutMonitor(mouseButtonIsDown: { dragging })
+        let down = try keyEvent(.flagsChanged, kVK_Option, [.option], at: 1)
+        let up = try keyEvent(.flagsChanged, kVK_Option, at: 1.2)
+        XCTAssertNil(monitor.candidate(for: down))
+        XCTAssertNil(monitor.candidate(for: up))
+
+        dragging = false
+        XCTAssertNil(monitor.candidate(for: down))
+        XCTAssertEqual(monitor.candidate(for: up), candidate(kVK_Option, .modifier), "the next clean tap still counts")
+    }
+
+    /// While a shortcut is being recorded the system-wide hotkeys are off (they would swallow the
+    /// keys being recorded), and they come back whichever way recording ends.
+    @MainActor
+    func testRecordingReportsWhenItStartsAndEnds() throws {
+        let monitor = AdvancedShortcutMonitor(triggerMode: { .standard }, mouseButtonIsDown: { false })
+        var states: [Bool] = []
+        monitor.onRecordingChanged = { states.append(monitor.isRecording) }
+
+        monitor.cancelRecording()
+        XCTAssertEqual(states, [], "nothing was being recorded")
+        monitor.beginRecording(tapCount: 1, onProgress: { _ in }, onComplete: { _ in })
+        XCTAssertEqual(states, [true])
+        monitor.cancelRecording()
+        XCTAssertEqual(states, [true, false])
+        XCTAssertFalse(monitor.isListening, "standard mode does not listen once recording is over")
+    }
+
+    /// With the hotkeys off during recording, a chord another Wisp shortcut uses can be pressed
+    /// too; it is compared in the standard shortcuts' own terms and refused.
+    func testAnEnhancedChordIsComparedWithTheStandardShortcuts() {
+        let shiftSpace = AdvancedShortcut(keyCode: UInt16(kVK_Space), kind: .key, modifiers: [.shift])
+        let captions = KeyboardShortcuts.Shortcut(.r, modifiers: [.control, .option])
+        XCTAssertEqual(shiftSpace.standardEquivalent, KeyboardShortcuts.Shortcut(.space, modifiers: [.shift]))
+        XCTAssertNil(AdvancedShortcut(keyCode: UInt16(kVK_Control), kind: .modifier).standardEquivalent,
+                     "a tapped modifier cannot be a standard shortcut")
+        XCTAssertNil(AdvancedShortcut(keyCode: UInt16(kVK_Space), kind: .key, modifiers: [.function]).standardEquivalent,
+                     "nor can a chord with Fn")
+        // F keys and arrows carry the Fn flag in every event; standard shortcuts are stored without it.
+        XCTAssertEqual(AdvancedShortcut(keyCode: UInt16(kVK_F5), kind: .key,
+                                        modifiers: [.control, .option, .function]).standardEquivalent,
+                       KeyboardShortcuts.Shortcut(.f5, modifiers: [.control, .option]))
+        XCTAssertEqual(AdvancedShortcut(keyCode: UInt16(kVK_LeftArrow), kind: .key,
+                                        modifiers: [.command, .function]).standardEquivalent,
+                       KeyboardShortcuts.Shortcut(.leftArrow, modifiers: [.command]))
+
+        let controlOptionR = AdvancedShortcut(keyCode: UInt16(kVK_ANSI_R), kind: .key, modifiers: [.control, .option])
+        XCTAssertTrue(ShortcutConflict.isTaken(try XCTUnwrap(controlOptionR.standardEquivalent),
+                                               others: [captions], enhancedSummon: nil))
+        XCTAssertFalse(ShortcutConflict.isTaken(try XCTUnwrap(shiftSpace.standardEquivalent),
+                                                others: [captions], enhancedSummon: nil))
+        // The other way round: a standard shortcut may not take the enhanced summon chord.
+        XCTAssertTrue(ShortcutConflict.isTaken(.init(.space, modifiers: [.shift]), others: [], enhancedSummon: shiftSpace))
+    }
+
     @MainActor
     func testAModifierHeldTooLongIsNotATap() throws {
-        let monitor = AdvancedShortcutMonitor()
+        let monitor = AdvancedShortcutMonitor(mouseButtonIsDown: { false })
         XCTAssertNil(monitor.candidate(for: try keyEvent(.flagsChanged, kVK_Control, [.control], at: 1)))
         XCTAssertNil(monitor.candidate(for: try keyEvent(.flagsChanged, kVK_Control, at: 1.8)))
         XCTAssertNil(monitor.candidate(for: try keyEvent(.flagsChanged, kVK_Control, [.control], at: 2)))
@@ -73,7 +134,7 @@ final class AdvancedShortcutTests: XCTestCase {
     /// much later it comes and whatever was clicked in between.
     @MainActor
     func testCapsLockTapIgnoresTheTimeAndClicksBetweenToggles() throws {
-        let monitor = AdvancedShortcutMonitor()
+        let monitor = AdvancedShortcutMonitor(mouseButtonIsDown: { false })
         XCTAssertNil(monitor.candidate(for: try keyEvent(.flagsChanged, kVK_CapsLock, [.capsLock], at: 1)))
         XCTAssertNil(monitor.candidate(for: try click(.leftMouseDown, [.capsLock])))
         XCTAssertEqual(monitor.candidate(for: try keyEvent(.flagsChanged, kVK_CapsLock, at: 30)),
@@ -82,7 +143,7 @@ final class AdvancedShortcutTests: XCTestCase {
 
     @MainActor
     func testKeyChordKeepsTheModifiersHeldAtKeyDownWhateverIsReleasedFirst() throws {
-        let monitor = AdvancedShortcutMonitor()
+        let monitor = AdvancedShortcutMonitor(mouseButtonIsDown: { false })
         let shiftDown = try keyEvent(.flagsChanged, kVK_Shift, [.shift])
         let shiftUp = try keyEvent(.flagsChanged, kVK_Shift)
         let shiftSpaceDown = try keyEvent(.keyDown, kVK_Space, [.shift])

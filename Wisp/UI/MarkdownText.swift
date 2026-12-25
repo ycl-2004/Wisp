@@ -8,31 +8,53 @@ struct MarkdownText: View {
     let raw: String
     var font: Font = DS.body
     var flat: Bool = false
-    /// 流式输出时在正文末尾接一个光标。接在文字里而不是并排放一个视图，
-    /// 否则在 850pt 宽的面板里它会被推到整行最右边，离真正的行尾十万八千里。
+    /// 流式输出时在正文末尾接一个光标，见 `MarkdownBlock.text`。
     var showsCaret: Bool = false
+    /// 放在滚动视图里的回答用：只生成看得见的那几块。几百块的长回答全部生成的话，
+    /// 流式时每次刷新都要把所有块重新量一遍。一次画完的场合（写成图片）不要开。
+    var lazy: Bool = false
 
     var body: some View {
         let (formatted, plain) = MarkdownBlock.split(raw)
         let blocks = MarkdownBlock.parse(formatted)
-        VStack(alignment: .leading, spacing: 8) {
-            ForEach(Array(blocks.enumerated()), id: \.offset) { index, block in
-                view(for: block, caret: showsCaret && plain.isEmpty && index == blocks.count - 1)
-            }
-            if !plain.isEmpty {
-                text(AttributedString(plain), caret: showsCaret)
-                    .font(font)
-                    .lineSpacing(3.5)
-            } else if showsCaret, let last = blocks.last, !last.acceptsInlineCaret {
-                // 代码块和表格是独立卡片，光标塞不进去，只能另起一行。
-                BlinkingCaret()
+        Group {
+            if lazy {
+                LazyVStack(alignment: .leading, spacing: 8) { rows(blocks, plain: plain) }
+            } else {
+                VStack(alignment: .leading, spacing: 8) { rows(blocks, plain: plain) }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     @ViewBuilder
-    private func view(for block: MarkdownBlock, caret: Bool) -> some View {
+    private func rows(_ blocks: [MarkdownBlock], plain: String) -> some View {
+        ForEach(Array(blocks.enumerated()), id: \.offset) { index, block in
+            // 流式时每次刷新只有最后一块在变。按内容比较，前面没变的块整块跳过，
+            // 不重新解析行内格式，也不重新排版。
+            MarkdownBlockView(block: block, font: font, flat: flat,
+                              caret: showsCaret && plain.isEmpty && index == blocks.count - 1)
+                .equatable()
+        }
+        if !plain.isEmpty {
+            MarkdownBlock.text(AttributedString(plain), caret: showsCaret)
+                .font(font)
+                .lineSpacing(3.5)
+        } else if showsCaret, let last = blocks.last, !last.acceptsInlineCaret {
+            // 代码块和表格是独立卡片，光标塞不进去，只能另起一行。
+            BlinkingCaret()
+        }
+    }
+}
+
+/// 一个块的画法。内容没变就不重画，见 `MarkdownText.body`。
+private struct MarkdownBlockView: View, Equatable {
+    let block: MarkdownBlock
+    let font: Font
+    let flat: Bool
+    let caret: Bool
+
+    var body: some View {
         switch block {
         case .heading(let level, let text):
             inline(text, caret: caret)
@@ -85,15 +107,8 @@ struct MarkdownText: View {
         }
     }
 
-    private func inline(_ source: String, caret: Bool = false) -> Text {
-        text(MarkdownBlock.attributed(source), caret: caret)
-    }
-
-    private func text(_ content: AttributedString, caret: Bool) -> Text {
-        guard caret else { return Text(content) }
-        var mark = AttributedString("\u{2007}▍")
-        mark.swiftUI.foregroundColor = .accentColor
-        return Text(content + mark)
+    private func inline(_ source: String, caret: Bool) -> Text {
+        MarkdownBlock.text(MarkdownBlock.attributed(source), caret: caret)
     }
 }
 
@@ -235,8 +250,8 @@ private struct MarkdownTableView: View {
 
 // MARK: - 解析
 
-enum MarkdownBlock {
-    struct ListItem {
+enum MarkdownBlock: Equatable {
+    struct ListItem: Equatable {
         var marker: String
         var text: String
         var depth: Int
@@ -449,6 +464,15 @@ enum MarkdownBlock {
             }
         }
         return nil
+    }
+
+    /// 流式输出时在正文末尾接一个光标。接在文字里而不是并排放一个视图，
+    /// 否则在 850pt 宽的面板里它会被推到整行最右边，离真正的行尾十万八千里。
+    static func text(_ content: AttributedString, caret: Bool) -> Text {
+        guard caret else { return Text(content) }
+        var mark = AttributedString("\u{2007}▍")
+        mark.swiftUI.foregroundColor = .accentColor
+        return Text(content + mark)
     }
 
     /// 行内格式。解析失败就原样返回，流式过程中半截的语法不会炸。

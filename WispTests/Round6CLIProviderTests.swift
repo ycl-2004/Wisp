@@ -601,6 +601,63 @@ final class Round6CLIProviderTests: XCTestCase {
         for reader in readers { await reader.value }
     }
 
+    #if canImport(Darwin)
+    /// A CLI starts processes of its own (the real ones start a wrapper script and a row of MCP
+    /// servers, each in its own process group). Stopping the CLI must stop those too: once the CLI
+    /// is gone they are nobody's children and would run on unseen.
+    private func hangingWithHelper(marker: URL) -> String {
+        """
+        #!/usr/bin/env python3
+        import os, subprocess, sys, time
+        helper = subprocess.Popen(
+            [sys.executable, '-c', 'import signal, time; signal.signal(signal.SIGTERM, signal.SIG_IGN); time.sleep(30)'],
+            start_new_session=True)
+        open('\(marker.path).tmp', 'w').write(str(os.getpid()) + "\\n" + os.getcwd() + "\\n" + str(helper.pid))
+        os.rename('\(marker.path).tmp', '\(marker.path)')
+        time.sleep(30)
+        """
+    }
+
+    private func helperPID(_ marker: URL) throws -> pid_t {
+        let lines = try String(contentsOf: marker, encoding: .utf8).split(separator: "\n")
+        return try XCTUnwrap(pid_t(lines[2]))
+    }
+
+    func testTerminateAllAlsoStopsWhatTheCLIStarted() async throws {
+        let marker = markerURL()
+        let (provider, config) = try fake(.agy, hangingWithHelper(marker: marker))
+        let reader = Task {
+            do { for try await _ in provider.stream(messages: [], config: config) {} } catch {}
+        }
+        let running = await waitUntil { FileManager.default.fileExists(atPath: marker.path) }
+        XCTAssertTrue(running)
+        let cli = try pidAndDirectory(marker).pid
+        let helper = try helperPID(marker)
+        XCTAssertEqual(ProcessTree.descendants(of: cli), [helper])
+
+        CLIRuns.terminateAll()
+        let allGone = await waitUntil { kill(cli, 0) != 0 && kill(helper, 0) != 0 }
+        XCTAssertTrue(allGone, "the helper ignores SIGTERM and lives in its own session; it must still go")
+        await reader.value
+    }
+
+    func testCancellingAQuestionAlsoStopsWhatTheCLIStarted() async throws {
+        let marker = markerURL()
+        let (provider, config) = try fake(.agy, hangingWithHelper(marker: marker))
+        let reader = Task {
+            do { for try await _ in provider.stream(messages: messages(), config: config) {} } catch {}
+        }
+        let running = await waitUntil { FileManager.default.fileExists(atPath: marker.path) }
+        XCTAssertTrue(running)
+        let cli = try pidAndDirectory(marker).pid
+        let helper = try helperPID(marker)
+        reader.cancel()
+        await reader.value
+        let allGone = await waitUntil { kill(cli, 0) != 0 && kill(helper, 0) != 0 }
+        XCTAssertTrue(allGone)
+    }
+    #endif
+
     func testARunAbandonedByTerminateAllCannotStartAProcess() throws {
         let box = CLIRunBox()
         let directory = try box.makeWorkDirectory(prefix: "Wisp-claude")

@@ -278,7 +278,7 @@ struct ModelSettingsView: View {
 
     private var codexFields: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Field(label: "本地 Cli") {
+            Field(label: "本地 CLI") {
                 Picker("", selection: Binding(
                     get: { settings.cliProvider },
                     set: { provider in
@@ -299,6 +299,22 @@ struct ModelSettingsView: View {
             case .agy:        agyFields
             case .claudeCode: claudeCodeFields
             }
+        }
+    }
+
+    /// 路径那一行下面的提示。填的路径用不了时请求会改用自动找到的那个，这也要说出来：
+    /// 那可能是另一份安装，登录着另一个账号。
+    @ViewBuilder
+    private func cliPathNote(configured: String, resolved: String?, notFound: LocalizedStringKey) -> some View {
+        let typed = configured.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let resolved {
+            if !typed.isEmpty, resolved != typed {
+                Label("填的路径不可执行，现在用的是 \(resolved)。", systemImage: "exclamationmark.triangle")
+                    .font(.system(size: 11)).foregroundStyle(.orange)
+            }
+        } else {
+            Label(notFound, systemImage: "xmark.circle")
+                .font(.system(size: 11)).foregroundStyle(.red)
         }
     }
 
@@ -331,10 +347,8 @@ struct ModelSettingsView: View {
                                set: { settings.codexModel = $0; testResult = nil })
             )
 
-            if CodexCLIProvider.resolvePath(settings.codexPath) == nil {
-                Label("找不到 codex，请填完整路径。", systemImage: "xmark.circle")
-                    .font(.system(size: 11)).foregroundStyle(.red)
-            }
+            cliPathNote(configured: settings.codexPath, resolved: CodexCLIProvider.resolvePath(settings.codexPath),
+                        notFound: "找不到 codex，请填完整路径。")
 
         }
     }
@@ -371,10 +385,8 @@ struct ModelSettingsView: View {
                 InfoButton(message: String(localized: "从 Agy 获取最新可用模型。"))
             }
 
-            if AgyCLIProvider.resolvePath(settings.agyPath) == nil {
-                Label("找不到 agy，请填完整路径。", systemImage: "xmark.circle")
-                    .font(.system(size: 11)).foregroundStyle(.red)
-            }
+            cliPathNote(configured: settings.agyPath, resolved: AgyCLIProvider.resolvePath(settings.agyPath),
+                        notFound: "找不到 agy，请填完整路径。")
         }
     }
 
@@ -404,10 +416,9 @@ struct ModelSettingsView: View {
                                set: { settings.claudeCodeModel = $0; testResult = nil })
             )
 
-            if ClaudeCodeCLIProvider.resolvePath(settings.claudeCodePath) == nil {
-                Label("找不到 claude，请填完整路径。", systemImage: "xmark.circle")
-                    .font(.system(size: 11)).foregroundStyle(.red)
-            }
+            cliPathNote(configured: settings.claudeCodePath,
+                        resolved: ClaudeCodeCLIProvider.resolvePath(settings.claudeCodePath),
+                        notFound: "找不到 claude，请填完整路径。")
         }
     }
 
@@ -490,7 +501,11 @@ struct ModelSettingsView: View {
             testing = false
             // 这几秒里换了服务商、地址、模型或 Key，这份结果说的就不是眼前的配置了。
             let current = testConfigs(apiKey: apiKey.trimmingCharacters(in: .whitespacesAndNewlines))
-            guard current.map(\.testIdentity) == configs.map(\.testIdentity) else { return }
+            guard current.map(\.testIdentity) == configs.map(\.testIdentity) else {
+                // 不说一声的话，按钮转完什么都没有，像是没测。
+                testResult = (false, String(localized: "测试期间设置改了，这次的结果不算数。请再测一次。"))
+                return
+            }
             if !failures.isEmpty {
                 testResult = (false, failures.joined(separator: "\n"))
             } else if kind == .codexCLI {

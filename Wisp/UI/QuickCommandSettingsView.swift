@@ -50,8 +50,8 @@ struct QuickCommandSettingsView: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 5) {
                 Text("常用指令").font(.system(size: 13, weight: .semibold))
-                InfoButton(message: String(localized: "指令连同当前屏幕上下文一起发送，就像你亲手输入的问题。输入框里已经写了东西时，那段文字会作为材料跟在指令后面，比如先贴一段话再点「翻译」。快捷键在任何应用里都能用：先唤起面板读取当前窗口，再执行。")
-                    + "\n\n" + String(localized: "「带上对方说的话」取字幕里对方最近几秒的话一起发，用来回答会议里刚被问到的问题。这类问答放在一个不保存的对话里，关掉字幕就清空。"))
+                InfoButton(message: String(localized: "指令像你亲手输入的问题一样，连同屏幕上下文发送。输入框里已有的文字会作为材料跟在后面（比如先贴一段话再点「翻译」）。快捷键在任何应用里都能用，会先唤起面板。")
+                    + "\n\n" + String(localized: "「带上对方说的话」会附上字幕里对方最近几秒的话，用来回答会议里刚被问到的问题。这类问答不保存，关掉字幕就清空。"))
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 10)

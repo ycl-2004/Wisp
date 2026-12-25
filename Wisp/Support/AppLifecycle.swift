@@ -23,15 +23,19 @@ enum LaunchAtLogin {
         SMAppService.openSystemSettingsLoginItems()
     }
 
+    /// 状态行上的提醒。`.notFound` 不在这里报：从没登记过的 App 也是这个状态，打开开关就登记得上；
+    /// 真登记不上时由 `enableFailureNote` 说。
     static var statusNote: String? {
-        switch status {
-        case .requiresApproval:
-            return String(localized: "系统把它拦下了。去「系统设置 → 通用 → 登录项与扩展」里允许 Wisp。")
-        case .notFound:
-            return String(localized: "系统找不到这个 App 的登录项。把 Wisp.app 放到「应用程序」或「~/应用程序」里再试。")
-        default:
-            return nil
-        }
+        status == .requiresApproval
+            ? String(localized: "系统把它拦下了。去「系统设置 → 通用 → 登录项与扩展」里允许 Wisp。")
+            : nil
+    }
+
+    /// 打开开关之后还是没登记上时的说明。
+    static var enableFailureNote: String? {
+        status == .notFound
+            ? String(localized: "系统找不到这个 App 的登录项。把 Wisp.app 放到「应用程序」或「~/应用程序」里再试。")
+            : nil
     }
 }
 
@@ -70,6 +74,19 @@ enum AppLanguage: String, CaseIterable, Identifiable {
     }
 }
 
+/// 退出 Wisp 的入口：菜单栏、药丸和设置里的「退出」，换语言后的重开，以及系统发来的退出请求
+/// （注销、关机、别的程序让 Wisp 退出）都走这里。窗口上挂着表单（欢迎页、确认框）时 AppKit
+/// 会拒绝退出：点了「退出」没反应，注销和关机也被 Wisp 拦下。所以先把表单收掉再退。
+@MainActor
+enum AppQuit {
+    static func now() {
+        for window in NSApp.windows {
+            if let sheet = window.attachedSheet { window.endSheet(sheet) }
+        }
+        NSApp.terminate(nil)
+    }
+}
+
 /// 改完语言要重开才生效：Bundle 的本地化表在进程启动时就定好了。
 @MainActor
 enum AppRelaunch {
@@ -83,7 +100,7 @@ enum AppRelaunch {
         NSWorkspace.shared.openApplication(at: Bundle.main.bundleURL,
                                            configuration: configuration) { _, _ in
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
-                NSApp.terminate(nil)
+                AppQuit.now()
             }
         }
     }

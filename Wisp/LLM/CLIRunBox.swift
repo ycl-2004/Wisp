@@ -97,21 +97,61 @@ enum CLIRuns {
 
         let runs = boxes.map { $0.abandon() }
         let processes = runs.compactMap(\.process).filter(\.isRunning)
+        let descendants = processes.flatMap { ProcessTree.descendants(of: $0.processIdentifier) }
         processes.forEach { $0.terminate() }
+        descendants.forEach { kill($0, SIGTERM) }
         let deadline = Date().addingTimeInterval(grace)
-        while processes.contains(where: \.isRunning) && Date() < deadline { usleep(10_000) }
+        while (processes.contains(where: \.isRunning) || descendants.contains(where: ProcessTree.isAlive))
+                && Date() < deadline { usleep(10_000) }
         for process in processes where process.isRunning { kill(process.processIdentifier, SIGKILL) }
+        for pid in descendants where ProcessTree.isAlive(pid) { kill(pid, SIGKILL) }
         runs.compactMap(\.directory).forEach { CLITemporaryDirectory.remove($0) }
     }
 }
 
+/// CLI 自己还会起进程：登录用的包装脚本后面才是真正的 CLI，CLI 再拉起一串 MCP 服务。
+/// 只停最上面那个，下面的不一定跟着退，会变成没人管的孤儿，所以停的时候连整棵树一起停。
+/// 要在停父进程**之前**取：父进程一退，子进程就被过继给 launchd，再也认不出是谁家的。
+enum ProcessTree {
+    static func descendants(of root: pid_t) -> [pid_t] {
+        var found: [pid_t] = []
+        var pending = [root]
+        while let parent = pending.popLast() {
+            let children = children(of: parent)
+            found.append(contentsOf: children)
+            pending.append(contentsOf: children)
+        }
+        return found
+    }
+
+    /// 进程还在（包括已经退出、父进程还没来收的）。
+    static func isAlive(_ pid: pid_t) -> Bool { kill(pid, 0) == 0 }
+
+    private static func children(of parent: pid_t) -> [pid_t] {
+        #if canImport(Darwin)
+        // 先问有几个，多留几个位置：两次调用之间可能又多出几个。
+        let estimate = proc_listchildpids(parent, nil, 0)
+        guard estimate > 0 else { return [] }
+        var buffer = [pid_t](repeating: 0, count: Int(estimate) + 16)
+        let count = proc_listchildpids(parent, &buffer, Int32(buffer.count * MemoryLayout<pid_t>.stride))
+        return count > 0 ? Array(buffer.prefix(Int(count))).filter { $0 > 0 } : []
+        #else
+        // 这份代码在 Linux 上只为跑核心测试而编译，那里不起真正的 CLI。
+        return []
+        #endif
+    }
+}
+
 extension Process {
-    /// SIGTERM，一秒后还在就 SIGKILL（SIGTERM 不一定收得住）。不等它退出。
+    /// 连同它起的所有进程一起：SIGTERM，一秒后还在就 SIGKILL（SIGTERM 不一定收得住）。不等它们退出。
     func terminateThenKill() {
         guard isRunning else { return }
+        let descendants = ProcessTree.descendants(of: processIdentifier)
         terminate()
+        descendants.forEach { kill($0, SIGTERM) }
         DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 1) {
             if self.isRunning { kill(self.processIdentifier, SIGKILL) }
+            for pid in descendants where ProcessTree.isAlive(pid) { kill(pid, SIGKILL) }
         }
     }
 

@@ -89,6 +89,15 @@ enum ShortcutKeyInfo {
         .shift, .control, .option, .command, .function
     ]
 
+    /// 事件里自带 Fn 标志的键：F 键、方向键、翻页和编辑区那几个，没按 Fn 也带。
+    /// KeyboardShortcuts 里有同一张表，但没有公开，所以这里另列一份。
+    static let keysCarryingFunctionFlag: Set<Int> = [
+        kVK_F1, kVK_F2, kVK_F3, kVK_F4, kVK_F5, kVK_F6, kVK_F7, kVK_F8, kVK_F9, kVK_F10,
+        kVK_F11, kVK_F12, kVK_F13, kVK_F14, kVK_F15, kVK_F16, kVK_F17, kVK_F18, kVK_F19, kVK_F20,
+        kVK_Help, kVK_ForwardDelete, kVK_ANSI_KeypadClear, kVK_Home, kVK_End, kVK_PageUp, kVK_PageDown,
+        kVK_UpArrow, kVK_RightArrow, kVK_DownArrow, kVK_LeftArrow
+    ]
+
     static func modifierFlag(for keyCode: UInt16) -> NSEvent.ModifierFlags? {
         switch Int(keyCode) {
         case kVK_CapsLock: return .capsLock
@@ -258,6 +267,8 @@ final class AdvancedShortcutMonitor {
     /// 按住超过这么久再松开，不算轻点。
     private let maxTapHold: TimeInterval = 0.5
     private let triggerMode: () -> ShortcutTriggerMode
+    /// 此刻有没有鼠标键按着。拖东西途中碰一下修饰键（比如按 ⌥ 改成复制）是在用它，不算轻点。
+    private let mouseButtonIsDown: () -> Bool
     private var localMonitor: Any?
     private var globalMonitor: Any?
     private var lastAccessibilityTrusted = false
@@ -279,11 +290,16 @@ final class AdvancedShortcutMonitor {
     private var recordingCompletion: ((AdvancedShortcut) -> Void)?
     private var recordingGeneration = 0
 
-    init(triggerMode: @escaping () -> ShortcutTriggerMode = { AppSettings.shared.shortcutTrigger }) {
+    init(triggerMode: @escaping () -> ShortcutTriggerMode = { AppSettings.shared.shortcutTrigger },
+         mouseButtonIsDown: @escaping () -> Bool = { NSEvent.pressedMouseButtons != 0 }) {
         self.triggerMode = triggerMode
+        self.mouseButtonIsDown = mouseButtonIsDown
     }
 
     var isListening: Bool { localMonitor != nil }
+    var isRecording: Bool { recordingTapCount != nil }
+    /// 开始或结束录制时调用。录制期间要停掉系统级热键，由注册它们的那一方来做。
+    var onRecordingChanged: (() -> Void)?
 
     /// 只在增强模式或录制中监听，标准模式下 Wisp 不该收到全系统的按键。触发方式、录制状态或
     /// 辅助功能权限变了都调一次：刚拿到权限时要重新注册全局监听，增强快捷键不用重启就生效。
@@ -345,9 +361,11 @@ final class AdvancedShortcutMonitor {
         recordingGeneration += 1
         resetTapSequence()
         refreshGlobalMonitorIfNeeded()
+        onRecordingChanged?()
     }
 
     func cancelRecording() {
+        let wasRecording = isRecording
         recordingTapCount = nil
         recordingCandidate = nil
         recordingProgress = nil
@@ -355,6 +373,7 @@ final class AdvancedShortcutMonitor {
         recordingGeneration += 1
         resetTapSequence()
         refreshGlobalMonitorIfNeeded()
+        if wasRecording { onRecordingChanged?() }
     }
 
     private func handle(_ event: NSEvent) {
@@ -469,12 +488,12 @@ final class AdvancedShortcutMonitor {
                 // 按下修饰键开始一次新的轻点：之前打的字不算打断（否则打完字后的第一下轻点
                 // 会被吞掉）；此刻还按着别的修饰键（例如 ⌃+⌥）就不算单独修饰键轻点。
                 if modifier != .capsLock {
-                    modifierChordInterrupted = activeChordModifiers != modifier
+                    modifierChordInterrupted = activeChordModifiers != modifier || mouseButtonIsDown()
                     modifierPressedAt = event.timestamp
                 }
                 return nil
             }
-            // 松开修饰键：期间按过普通键（如 Shift+A、⌘C）、点过或滚过、按得太久、
+            // 松开修饰键：期间按过普通键（如 Shift+A、⌘C）、点过或滚过、正拖着东西、按得太久、
             // 或其它修饰键仍在按着，一律忽略。
             // Caps Lock 是开关：这里的「松开」其实是下一次按下，谈不上按住了多久。
             let heldTooLong = modifier != .capsLock

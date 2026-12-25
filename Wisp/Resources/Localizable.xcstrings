@@ -66,18 +66,18 @@
         }
       }
     },
-    "「带上对方说的话」取字幕里对方最近几秒的话一起发，用来回答会议里刚被问到的问题。这类问答放在一个不保存的对话里，关掉字幕就清空。": {
+    "「带上对方说的话」会附上字幕里对方最近几秒的话，用来回答会议里刚被问到的问题。这类问答不保存，关掉字幕就清空。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "“Attach their words” sends the other side's last few seconds of captions with the question, to answer what you were just asked in a meeting. These questions and answers live in a conversation that is not saved and is cleared when captions turn off."
+            "value": "“Attach their words” adds the other side's last few seconds of captions, for questions just asked in a meeting. These chats aren't saved and are cleared when captions turn off."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "「带上对方说的话」取字幕里对方最近几秒的话一起发，用来回答会议里刚被问到的问题。这类问答放在一个不保存的对话里，关掉字幕就清空。"
+            "value": "「带上对方说的话」会附上字幕里对方最近几秒的话，用来回答会议里刚被问到的问题。这类问答不保存，关掉字幕就清空。"
           }
         }
       }
@@ -87,7 +87,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Hold the shortcut to ask a question, then release to send it in the current response mode. Wisp discards the microphone recording. The active conversation determines whether the sent text is saved. A quick tap sends nothing."
+            "value": "Hold to ask: hold the shortcut, speak, and release to send in the current response mode. The recording is discarded; the sent text is saved only if the current conversation is. A quick tap sends nothing."
           }
         },
         "zh-Hans": {
@@ -103,7 +103,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Auto-answer runs the first caption command (Quick Ask by default) when the other side ends a sentence with a question mark and pauses for 1 second. Each answer sends one request to the model, at least 8 seconds apart. Your draft stays in the input box."
+            "value": "Auto-answer: when the other side ends a sentence with a question mark and pauses for 1 second, Wisp runs the first caption command (Quick Ask by default). Each run sends one request, at least 8 seconds apart. Your draft is kept."
           }
         },
         "zh-Hans": {
@@ -114,18 +114,18 @@
         }
       }
     },
-    "「走 API 连接」：带上对方说的话的提问（在「指令」里设置）用「模型」页里配置的 API，不管面板当前用哪种连接。Agent CLI 每问一次都要启动一个进程，API 通常更快出第一个字。": {
+    "「走 API 连接」：带上对方说的话的提问（在「指令」里设置）用「模型」页里配置的 API，不管面板当前用哪种连接；还没填 API Key 时用面板的连接。Agent CLI 每问一次都要启动一个进程，API 通常更快出第一个字。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ask through the API: questions that attach the other side's words (set in Commands) use the API configured on the Model page, whichever connection the panel uses. An Agent CLI starts a process for every question; the API usually shows the first words sooner."
+            "value": "Ask caption questions through the API: questions that include the other side's words (see Commands) use the API set on the Model page, whatever the panel uses; without an API key they use the panel's connection. The API usually answers sooner than an Agent CLI, which starts a new process each time."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "「走 API 连接」：带上对方说的话的提问（在「指令」里设置）用「模型」页里配置的 API，不管面板当前用哪种连接。Agent CLI 每问一次都要启动一个进程，API 通常更快出第一个字。"
+            "value": "「走 API 连接」：带上对方说的话的提问（在「指令」里设置）用「模型」页里配置的 API，不管面板当前用哪种连接；还没填 API Key 时用面板的连接。Agent CLI 每问一次都要启动一个进程，API 通常更快出第一个字。"
           }
         }
       }
@@ -183,7 +183,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Apple on-device recognition is free, the audio never leaves this Mac, and it recognizes only the one language you choose. Soniox cloud recognition handles the chosen language and English at the same time and is usually more accurate with mixed Chinese and English and with English terms. It is billed by use (about US$0.12 per hour), and while captions are on, what this Mac plays is sent to Soniox."
+            "value": "Apple: free and on-device (audio stays on this Mac), one language at a time.\nSoniox: cloud, handles your language plus English, usually better for mixed Chinese and English and for English terms. About US$0.12/hour; while captions are on, this Mac's audio is sent to Soniox."
           }
         },
         "zh-Hans": {
@@ -551,7 +551,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Deletes conversations, debug files, listening records left by earlier versions, and the API keys in the Keychain, and restores every setting to its default. This cannot be undone."
+            "value": "Deletes conversations, debug files, listening records from earlier versions and the API keys in Keychain, and resets all settings. You can't undo this."
           }
         },
         "zh-Hans": {
@@ -567,7 +567,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Adds the other side’s latest words from captions to your question. Turn captions on using the button in the panel. Wisp does not save caption questions or answers."
+            "value": "Adds the other side's latest captions to your question. Turn captions on from the panel first. These questions aren't saved."
           }
         },
         "zh-Hans": {
@@ -615,7 +615,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Captions listen to everything this Mac plays (the other side of a meeting, videos, music), never the microphone. Turn them on with the captions button on the panel or the shortcut. Captions keep only the last 30 seconds, in memory, and are never written to disk."
+            "value": "Captions cover everything this Mac plays (the other side of a meeting, videos, music), never the microphone. Start them with the panel button or the shortcut. Only the last 30 seconds are kept, in memory, never on disk."
           }
         },
         "zh-Hans": {
@@ -839,7 +839,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "All conversations, listening records left by earlier versions, and API keys will be deleted, and every setting restored to its default. This cannot be undone."
+            "value": "All conversations, listening records from earlier versions and API keys will be deleted, and all settings reset. You can't undo this."
           }
         },
         "zh-Hans": {
@@ -1143,7 +1143,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Read: %@ · %@"
+            "value": "Read %1$@ · %2$@"
           }
         },
         "zh-Hans": {
@@ -1159,7 +1159,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Follow the panel's camera"
+            "value": "Use panel setting"
           }
         },
         "zh-Hans": {
@@ -1351,7 +1351,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Disconnect Presentation Display"
+            "value": "Stop Presentation Display"
           }
         },
         "zh-Hans": {
@@ -1895,7 +1895,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Hide from Capture"
+            "value": "Hide from Sharing & Recording"
           }
         },
         "zh-Hans": {
@@ -1911,7 +1911,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "To share your entire screen, start the presentation display and choose Wisp Presentation in the meeting. When sharing your main display directly, window hiding depends on the recording tool."
+            "value": "To share your whole screen, start the presentation display and choose Wisp Presentation in the meeting. If you share the main display instead, hiding depends on the recording tool."
           }
         },
         "zh-Hans": {
@@ -1927,7 +1927,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Hide Wisp from Sharing/Recording"
+            "value": "Hide Wisp from Sharing & Recording"
           }
         },
         "zh-Hans": {
@@ -1975,7 +1975,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@ does not have “Allow JavaScript from Apple Events” enabled, so only the URL was read, not the page text. Enable it once under View → Developer in %2$@."
+            "value": "%1$@ has “Allow JavaScript from Apple Events” turned off, so only the URL was read. Turn it on under View → Developer in %2$@."
           }
         },
         "zh-Hans": {
@@ -2071,7 +2071,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ does not have “Allow JavaScript from Apple Events” enabled, so only the URL was read, not the page text. In Safari, enable it once from the Develop menu."
+            "value": "%@ has “Allow JavaScript from Apple Events” turned off, so only the URL was read. Turn it on in Safari's Develop menu."
           }
         },
         "zh-Hans": {
@@ -2431,7 +2431,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "codex returned nothing for %lld seconds and was stopped. Try a smaller model, or run codex directly in a terminal first to confirm it works."
+            "value": "codex did not respond within %lld seconds and was stopped. Try a smaller model, or run codex in Terminal to check that it works."
           }
         },
         "zh-Hans": {
@@ -2479,7 +2479,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "“%@” is the least recently updated one. It will be permanently deleted and cannot be recovered."
+            "value": "“%@” is the least recently updated one. It will be permanently deleted. You can't undo this."
           }
         },
         "zh-Hans": {
@@ -2490,18 +2490,18 @@
         }
       }
     },
-    "「%@」的全部消息会从本机删除，无法撤销，也没有回收站。": {
+    "「%@」的全部消息会从本机永久删除，无法撤销。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Every message in “%@” will be deleted from this Mac. There is no undo and no trash."
+            "value": "All messages in “%@” will be permanently deleted from this Mac. You can't undo this."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "「%@」的全部消息会从本机删除，无法撤销，也没有回收站。"
+            "value": "「%@」的全部消息会从本机永久删除，无法撤销。"
           }
         }
       }
@@ -2559,7 +2559,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The previous conversation file could not be read. It was backed up unchanged as %@ and the list is now empty. The backup is still in Wisp's application-support folder — nothing was deleted."
+            "value": "The previous conversation file could not be read. It was backed up unchanged as %@ and the list is now empty. The backup is still in Wisp's Application Support folder — nothing was deleted."
           }
         },
         "zh-Hans": {
@@ -2591,7 +2591,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Free · 1M context · the strongest free option, and the one most often saturated. Paid tier is $1.000 per million"
+            "value": "Free · 1M context · strongest free option, and the one most often full (paid tier: $1.000/M)"
           }
         },
         "zh-Hans": {
@@ -2602,18 +2602,18 @@
         }
       }
     },
-    "不花钱 · 100 万上下文 · 免费首选。付费版 $0.300/百万，说明底子不弱": {
+    "不花钱 · 100 万上下文 · 免费首选（付费版 $0.300/百万）": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Free · 1M context · the free pick. Its paid tier runs $0.300 per million, which says something about the model underneath"
+            "value": "Free · 1M context · best free pick (paid tier: $0.300/M)"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "不花钱 · 100 万上下文 · 免费首选。付费版 $0.300/百万，说明底子不弱"
+            "value": "不花钱 · 100 万上下文 · 免费首选（付费版 $0.300/百万）"
           }
         }
       }
@@ -2815,7 +2815,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Full-page text requires browser Apple Events access. Enable it from the browser's Developer menu."
+            "value": "Full-page text requires browser Apple Events access. Enable it from the browser's Developer menu (Develop in Safari)."
           }
         },
         "zh-Hans": {
@@ -2890,18 +2890,18 @@
         }
       }
     },
-    "留空跟随系统；只影响 Wisp，不改系统语言。": {
+    "默认跟随系统；只影响 Wisp，不改系统语言。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Leave it as system; this affects Wisp only."
+            "value": "Follows the system by default. Affects Wisp only, not the system language."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "留空跟随系统；只影响 Wisp，不改系统语言。"
+            "value": "默认跟随系统；只影响 Wisp，不改系统语言。"
           }
         }
       }
@@ -2991,7 +2991,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Delete everything"
+            "value": "Delete Everything"
           }
         },
         "zh-Hans": {
@@ -3519,7 +3519,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Disabled"
+            "value": "Off for this app"
           }
         },
         "zh-Hans": {
@@ -3691,7 +3691,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Open-source licenses"
+            "value": "Open-Source Licenses"
           }
         },
         "zh-Hans": {
@@ -3723,7 +3723,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The %@ profile owning the current window does not have “Allow JavaScript from Apple Events” enabled, so only the URL was read, not the page text. This switch must be enabled once per profile."
+            "value": "This window's %@ profile has “Allow JavaScript from Apple Events” turned off, so only the URL was read. Each profile needs it turned on once."
           }
         },
         "zh-Hans": {
@@ -3867,7 +3867,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Press %1$lld times (%2$lld/%3$lld)"
+            "value": "Press %1$lld× (%2$lld/%3$lld)"
           }
         },
         "zh-Hans": {
@@ -3942,18 +3942,18 @@
         }
       }
     },
-    "标准组合保持兼容；增强模式支持 Shift、Globe/Fn、单独修饰键和双击/三击。": {
+    "标准组合用普通组合键；增强模式还支持 Shift、Globe/Fn、单独修饰键和双击/三击。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Standard combinations remain compatible; enhanced mode supports Shift, Globe/Fn, modifier-only keys, and double-/triple-tap shortcuts."
+            "value": "Standard uses ordinary key combinations. Enhanced modes also allow Shift, Globe/Fn, a single modifier, or double/triple taps."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "标准组合保持兼容；增强模式支持 Shift、Globe/Fn、单独修饰键和双击/三击。"
+            "value": "标准组合用普通组合键；增强模式还支持 Shift、Globe/Fn、单独修饰键和双击/三击。"
           }
         }
       }
@@ -4070,18 +4070,18 @@
         }
       }
     },
-    "找不到 codex 可执行文件。请在设置里填它的完整路径，或先装好 Codex Cli。": {
+    "找不到 codex 可执行文件。请在设置里填它的完整路径，或先装好 Codex CLI。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Could not find the codex executable. Enter its full path in Settings, or install the Codex Cli first."
+            "value": "Could not find the codex executable. Enter its full path in Settings, or install the Codex CLI first."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "找不到 codex 可执行文件。请在设置里填它的完整路径，或先装好 Codex Cli。"
+            "value": "找不到 codex 可执行文件。请在设置里填它的完整路径，或先装好 Codex CLI。"
           }
         }
       }
@@ -4123,7 +4123,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The licence file could not be found."
+            "value": "The license file could not be found."
           }
         },
         "zh-Hans": {
@@ -4155,7 +4155,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Report an issue"
+            "value": "Report an Issue"
           }
         },
         "zh-Hans": {
@@ -4427,7 +4427,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "More settings…"
+            "value": "More Settings…"
           }
         },
         "zh-Hans": {
@@ -4823,7 +4823,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Page text disabled"
+            "value": "Page text off"
           }
         },
         "zh-Hans": {
@@ -4839,7 +4839,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Page text unavailable"
+            "value": "Page text not read"
           }
         },
         "zh-Hans": {
@@ -4871,7 +4871,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Delete permanently"
+            "value": "Delete Permanently"
           }
         },
         "zh-Hans": {
@@ -5015,7 +5015,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Clear key"
+            "value": "Clear Key"
           }
         },
         "zh-Hans": {
@@ -5047,7 +5047,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Check now"
+            "value": "Check Now"
           }
         },
         "zh-Hans": {
@@ -5074,18 +5074,18 @@
         }
       }
     },
-    "现在连不上网。检查一下网络，或者改用 Ollama / Agent Cli 这种本地接法。": {
+    "现在连不上网。检查一下网络，或者改用 Ollama / Agent CLI 这种本地接法。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "No network connection. Check your connection, or switch to a local provider like Ollama or Agent Cli."
+            "value": "No network connection. Check your connection, or switch to a local one (Ollama or an Agent CLI)."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "现在连不上网。检查一下网络，或者改用 Ollama / Agent Cli 这种本地接法。"
+            "value": "现在连不上网。检查一下网络，或者改用 Ollama / Agent CLI 这种本地接法。"
           }
         }
       }
@@ -5443,7 +5443,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Rate limited (429). This one is the upstream provider being full, not your own quota. Free models hit this often — wait a few minutes or switch to a paid model."
+            "value": "Rate limited (429): the upstream provider is full; your quota isn't used up. Common with free models. Wait a few minutes or switch to a paid one."
           }
         },
         "zh-Hans": {
@@ -5651,7 +5651,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "$0.030 per million in · 1M context · the cheapest"
+            "value": "$0.030/M input · 1M context · cheapest"
           }
         },
         "zh-Hans": {
@@ -5667,7 +5667,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "$0.075 per million in · 1.31M context · the most dependable all-rounder"
+            "value": "$0.075/M input · 1.31M context · most dependable all-rounder"
           }
         },
         "zh-Hans": {
@@ -5859,7 +5859,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Check again"
+            "value": "Check Again"
           }
         },
         "zh-Hans": {
@@ -5875,7 +5875,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ask something…  Return to send, Shift+Return for a new line"
+            "value": "Ask something…  ↩ to send, ⇧↩ for new line"
           }
         },
         "zh-Hans": {
@@ -5999,7 +5999,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Project page"
+            "value": "Project Page"
           }
         },
         "zh-Hans": {
@@ -6095,7 +6095,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Grant access"
+            "value": "Grant Access"
           }
         },
         "zh-Hans": {
@@ -6202,18 +6202,18 @@
         }
       }
     },
-    "已跟到新的页面，正文还没读取。发送问题时会读取当前页面。": {
+    "页面换了，发送时再读取正文。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Followed to a new page; its text has not been read yet. It will be read when you send your question."
+            "value": "Page changed. Its text will be read when you send."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "已跟到新的页面，正文还没读取。发送问题时会读取当前页面。"
+            "value": "页面换了，发送时再读取正文。"
           }
         }
       }
@@ -6239,7 +6239,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Goes through Anthropic's OpenAI compatibility layer. Image input is documented as fully supported, but Anthropic positions this layer for testing and comparing models, not for long-term production."
+            "value": "Anthropic's OpenAI-compatible layer. Image input is documented as fully supported, but Anthropic positions this layer for testing and comparing models, not long-term production."
           }
         },
         "zh-Hans": {
@@ -6351,7 +6351,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "$2.00/M input · the balance point between capability and cost"
+            "value": "$2.00/M input · balance of capability and cost"
           }
         },
         "zh-Hans": {
@@ -6367,7 +6367,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "$5.00/M input · the strongest, and the priciest"
+            "value": "$5.00/M input · strongest and priciest"
           }
         },
         "zh-Hans": {
@@ -6618,18 +6618,18 @@
         }
       }
     },
-    "找不到 agy 可执行文件。请先安装并登录 Antigravity Cli，或在设置里填它的完整路径。": {
+    "找不到 agy 可执行文件。请先安装并登录 Antigravity CLI，或在设置里填它的完整路径。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Could not find the agy executable. Install and sign in to the Antigravity Cli first, or enter its full path in Settings."
+            "value": "Could not find the agy executable. Install and sign in to the Antigravity CLI first, or enter its full path in Settings."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "找不到 agy 可执行文件。请先安装并登录 Antigravity Cli，或在设置里填它的完整路径。"
+            "value": "找不到 agy 可执行文件。请先安装并登录 Antigravity CLI，或在设置里填它的完整路径。"
           }
         }
       }
@@ -6655,7 +6655,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "agy did not respond within %lld seconds and was stopped. Try a smaller model, or run agy directly in Terminal first to confirm it works."
+            "value": "agy did not respond within %lld seconds and was stopped. Try a smaller model, or run agy in Terminal to check that it works."
           }
         },
         "zh-Hans": {
@@ -6746,18 +6746,18 @@
         }
       }
     },
-    "本地 Cli": {
+    "本地 CLI": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Local Cli"
+            "value": "Local CLI"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "本地 Cli"
+            "value": "本地 CLI"
           }
         }
       }
@@ -6767,7 +6767,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Agy returned an empty answer with no reason given. The most likely causes are this turn's context reaching Agy's input limit, or too many requests in quick succession. Try lowering the page-text limit and asking again."
+            "value": "Agy returned an empty answer with no reason. Usually the context hit Agy's input limit, or requests came too fast. Lower “Page text limit” and try again."
           }
         },
         "zh-Hans": {
@@ -6831,7 +6831,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "claude did not respond within %lld seconds and was stopped. Try a smaller model, or run claude directly in Terminal first to confirm it works."
+            "value": "claude did not respond within %lld seconds and was stopped. Try a smaller model, or run claude in Terminal to check that it works."
           }
         },
         "zh-Hans": {
@@ -7286,18 +7286,18 @@
         }
       }
     },
-    "调低后能看穿到底下的窗口，方便对照着提问。只有面板底会变透，文字和按钮始终清晰。": {
+    "调低后能看到底下的窗口，方便对照着提问。只有面板底会变透。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Lower it to see the window underneath while you ask about it. Only the panel background fades; text and buttons stay sharp."
+            "value": "Lower it to see the window underneath while you ask about it. Only the panel background fades."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "调低后能看穿到底下的窗口，方便对照着提问。只有面板底会变透，文字和按钮始终清晰。"
+            "value": "调低后能看到底下的窗口，方便对照着提问。只有面板底会变透。"
           }
         }
       }
@@ -7471,7 +7471,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The menu bar icon can appear in shared screens and recordings. With it off, Wisp leaves no trace in the menu bar; open it with the global shortcut or by launching Wisp again from Finder, and use the gear in the panel to reach settings."
+            "value": "The menu bar icon can show up in screen shares and recordings. With it off, open Wisp with the global shortcut or by opening it again from Finder; use the gear in the panel to reach Settings."
           }
         },
         "zh-Hans": {
@@ -7498,12 +7498,12 @@
         }
       }
     },
-    "转写草稿 · Enter 发送，附带当前上下文": {
+    "转写草稿 · Return 发送，附带当前上下文": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Voice draft · Enter to send with current context"
+            "value": "Voice draft · Return to send with current context"
           }
         }
       }
@@ -7812,18 +7812,18 @@
         }
       }
     },
-    "本轮跳过了新的整页正文采集。": {
+    "这次没有重新读整页正文。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "New full-page text capture was skipped for this turn."
+            "value": "Full-page text wasn't re-read this time."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "本轮跳过了新的整页正文采集。"
+            "value": "这次没有重新读整页正文。"
           }
         }
       }
@@ -7833,7 +7833,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Timing stays in memory. A fast first word does not establish accuracy."
+            "value": "Timings are kept in memory only. A fast first word doesn't mean a correct answer."
           }
         },
         "zh-Hans": {
@@ -7945,7 +7945,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Captures a screenshot and sends immediately, without reading or scrolling pages or attaching historical page text. Uses the visible area only; switch to Deep for complex questions."
+            "value": "Sends a screenshot right away, without reading or scrolling the page or attaching earlier page text. Sees only what's visible; use Deep for complex questions."
           }
         },
         "zh-Hans": {
@@ -7961,7 +7961,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Waits for configured capture and increases reasoning where supported. Can take longer and cost more."
+            "value": "Waits for page capture and reasons harder where supported. Slower, and may cost more."
           }
         },
         "zh-Hans": {
@@ -8169,7 +8169,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Every mode prefers available Fast/priority; acceleration never changes the model."
+            "value": "Every mode asks for Fast/Priority when available. Your model is never swapped for speed."
           }
         },
         "zh-Hans": {
@@ -8516,18 +8516,18 @@
         }
       }
     },
-    "指令连同当前屏幕上下文一起发送，就像你亲手输入的问题。输入框里已经写了东西时，那段文字会作为材料跟在指令后面，比如先贴一段话再点「翻译」。快捷键在任何应用里都能用：先唤起面板读取当前窗口，再执行。": {
+    "指令像你亲手输入的问题一样，连同屏幕上下文发送。输入框里已有的文字会作为材料跟在后面（比如先贴一段话再点「翻译」）。快捷键在任何应用里都能用，会先唤起面板。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "A command is sent with the current screen context, just like a question you type. Text already in the input box follows the command as its material, so you can paste a paragraph and then click Translate. Shortcuts work in any app: Wisp opens the panel to read the current window, then runs the command."
+            "value": "A command is sent with your screen context, like a typed question. Text in the input box is appended as material, e.g. paste a paragraph, then click Translate. Shortcuts work in any app and open the panel first."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "指令连同当前屏幕上下文一起发送，就像你亲手输入的问题。输入框里已经写了东西时，那段文字会作为材料跟在指令后面，比如先贴一段话再点「翻译」。快捷键在任何应用里都能用：先唤起面板读取当前窗口，再执行。"
+            "value": "指令像你亲手输入的问题一样，连同屏幕上下文发送。输入框里已有的文字会作为材料跟在后面（比如先贴一段话再点「翻译」）。快捷键在任何应用里都能用，会先唤起面板。"
           }
         }
       }
@@ -8585,7 +8585,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Question"
+            "value": "Prompt"
           }
         },
         "zh-Hans": {
@@ -8708,18 +8708,18 @@
         }
       }
     },
-    "没有单独指定时，快速直接用默认模型；深入在 Antigravity 上自动换成默认模型的 High 思考档，在 Codex 和 API 上用同一个模型、调高思考强度。": {
+    "没单独指定模型时：快速用默认模型；深入想得更深（Antigravity 换 High 档，Codex 和 API 调高思考强度）。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Unless a mode has its own model, Quick sends the default model. Deep switches to the default model's High thinking level on Antigravity, and keeps the same model with higher reasoning effort on Codex and APIs."
+            "value": "A mode without its own model uses the default. Deep also reasons harder: the High level on Antigravity, higher effort on Codex and APIs."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "没有单独指定时，快速直接用默认模型；深入在 Antigravity 上自动换成默认模型的 High 思考档，在 Codex 和 API 上用同一个模型、调高思考强度。"
+            "value": "没单独指定模型时：快速用默认模型；深入想得更深（Antigravity 换 High 档，Codex 和 API 调高思考强度）。"
           }
         }
       }
@@ -8740,18 +8740,18 @@
         }
       }
     },
-    "用深入模式重新回答这个问题：读全正文、提高思考强度，替换这条回答": {
+    "用深入模式重答（读全正文、多思考），替换这条回答": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Answer this question again in Deep mode: read the whole page, think harder, and replace this answer"
+            "value": "Redo in Deep mode (full page, more reasoning). Replaces this answer."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "用深入模式重新回答这个问题：读全正文、提高思考强度，替换这条回答"
+            "value": "用深入模式重答（读全正文、多思考），替换这条回答"
           }
         }
       }
@@ -8857,7 +8857,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Default, high thinking: %@"
+            "value": "Default, high reasoning: %@"
           }
         },
         "zh-Hans": {
@@ -8932,18 +8932,18 @@
         }
       }
     },
-    "只截焦点应用最前面的窗口，旁边的窗口不会进画面。": {
+    "只截焦点应用最前面的窗口，旁边的窗口不会进画面；找不到窗口时改截整块屏幕。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Captures only the focused app’s front window. Nothing beside it is included."
+            "value": "Captures only the focused app's front window, nothing beside it. If no window is found, the whole screen is captured instead."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "只截焦点应用最前面的窗口，旁边的窗口不会进画面。"
+            "value": "只截焦点应用最前面的窗口，旁边的窗口不会进画面；找不到窗口时改截整块屏幕。"
           }
         }
       }
@@ -9257,7 +9257,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Connect a model first — Wisp can't answer until one is set up. Everything stays on this Mac."
+            "value": "Connect a model to get started. Your settings are stored only on this Mac."
           }
         },
         "zh-Hans": {
@@ -9300,18 +9300,18 @@
         }
       }
     },
-    "在任何应用里按这个组合键呼出或收起 Wisp。": {
+    "在任何应用里按这个组合键唤起或收起 Wisp。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Press this combination in any app to summon or hide Wisp."
+            "value": "Press this in any app to show or hide Wisp."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "在任何应用里按这个组合键呼出或收起 Wisp。"
+            "value": "在任何应用里按这个组合键唤起或收起 Wisp。"
           }
         }
       }
@@ -9348,34 +9348,34 @@
         }
       }
     },
-    "重新打开首次设置向导：连接模型、录屏权限和呼出快捷键都可以在里面完成。": {
+    "重新打开首次设置向导：连接模型、录屏权限和唤起快捷键都可以在里面完成。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Reopen the first-run setup: connect a model, grant Screen Recording, and set the summon shortcut, all in one place."
+            "value": "Reopen the first-run setup: connect a model, grant Screen Recording, and set the shortcut, all in one place."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "重新打开首次设置向导：连接模型、录屏权限和呼出快捷键都可以在里面完成。"
+            "value": "重新打开首次设置向导：连接模型、录屏权限和唤起快捷键都可以在里面完成。"
           }
         }
       }
     },
-    "呼出快捷键": {
+    "唤起快捷键": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Summon Shortcut"
+            "value": "Shortcut to Open Wisp"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "呼出快捷键"
+            "value": "唤起快捷键"
           }
         }
       }
@@ -9540,12 +9540,12 @@
         }
       }
     },
-    "上限比现有的对话少，要删掉最久没更新的 %lld 个：%@。它们会被永久删除，无法撤销。": {
+    "上限比现有的对话少，最久没更新的 %lld 个会被永久删除：%@。无法撤销。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The limit is now below the number of conversations, so the %1$lld least recently updated must go: %2$@. They will be permanently deleted and cannot be restored."
+            "value": "The new limit is below the number of conversations, so the %1$lld least recently updated will be permanently deleted: %2$@. You can't undo this."
           }
         },
         "zh-Hans": {
@@ -9721,7 +9721,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Its prompt and shortcut will be deleted. This can't be undone."
+            "value": "Its prompt and shortcut will be deleted. You can't undo this."
           }
         },
         "zh-Hans": {
@@ -9865,7 +9865,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ollama returned nothing for %lld seconds, so the request was stopped. A large model is slow to load the first time: pick a smaller one, or load it with `ollama run` in a terminal first, then ask again."
+            "value": "Ollama sent nothing for %lld seconds, so Wisp stopped. Large models load slowly the first time: pick a smaller one, or load it with `ollama run` first."
           }
         },
         "zh-Hans": {
@@ -9924,66 +9924,66 @@
         }
       }
     },
-    "发送时附带屏幕截图，并读取网页正文。直接提问即可。": {
+    "发送时附带截图和网页正文。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sending attaches a screenshot and reads the page text. Just ask."
+            "value": "Sends a screenshot and the page text with your question."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "发送时附带屏幕截图，并读取网页正文。直接提问即可。"
+            "value": "发送时附带截图和网页正文。"
           }
         }
       }
     },
-    "发送时附带屏幕截图，不读取网页正文。直接提问即可。": {
+    "发送时附带截图，不读网页正文。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sending attaches a screenshot; page text isn't read. Just ask."
+            "value": "Sends a screenshot with your question, without page text."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "发送时附带屏幕截图，不读取网页正文。直接提问即可。"
+            "value": "发送时附带截图，不读网页正文。"
           }
         }
       }
     },
-    "发送时读取网页正文，不附带屏幕截图。直接提问即可。": {
+    "发送时读取网页正文，不附带截图。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sending reads the page text; no screenshot is attached. Just ask."
+            "value": "Sends the page text with your question, without a screenshot."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "发送时读取网页正文，不附带屏幕截图。直接提问即可。"
+            "value": "发送时读取网页正文，不附带截图。"
           }
         }
       }
     },
-    "发送时不附带屏幕截图，也不读取网页正文。直接提问即可。": {
+    "发送时不附带截图，也不读网页正文。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sending attaches no screenshot and reads no page text. Just ask."
+            "value": "No screenshot or page text is sent with your question."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "发送时不附带屏幕截图，也不读取网页正文。直接提问即可。"
+            "value": "发送时不附带截图，也不读网页正文。"
           }
         }
       }
@@ -10009,7 +10009,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Show full error"
+            "value": "Show Full Error"
           }
         },
         "zh-Hans": {
@@ -10121,7 +10121,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Until the enhanced shortcut is recorded and has permission, %@ still summons Wisp."
+            "value": "%@ still opens Wisp until the enhanced shortcut is recorded and allowed."
           }
         },
         "zh-Hans": {
@@ -10208,6 +10208,118 @@
           "stringUnit": {
             "state": "translated",
             "value": "macOS 没有让 Wisp 读取 %@ 的配置，这里列不出各配置文件的开关状态。开关没开时，提问后的采集详情里会说明。"
+          }
+        }
+      }
+    },
+    "<整页正文>": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "<page text>"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "<整页正文>"
+          }
+        }
+      }
+    },
+    "</整页正文>": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "</page text>"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "</整页正文>"
+          }
+        }
+      }
+    },
+    "【系统指示】\n": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[System instructions]\n"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "【系统指示】\n"
+          }
+        }
+      }
+    },
+    "Ollama 没有及时回应：可能正忙着加载模型，或者这个地址连不上。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ollama did not answer in time. It may be busy loading a model, or the address may be unreachable."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ollama 没有及时回应：可能正忙着加载模型，或者这个地址连不上。"
+          }
+        }
+      }
+    },
+    "测试期间设置改了，这次的结果不算数。请再测一次。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The settings changed during the test, so this result does not count. Test again."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "测试期间设置改了，这次的结果不算数。请再测一次。"
+          }
+        }
+      }
+    },
+    "只在深入模式下生效；快速模式只发截图。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Applies in Deep mode only. Quick mode sends just the screenshot."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只在深入模式下生效；快速模式只发截图。"
+          }
+        }
+      }
+    },
+    "填的路径不可执行，现在用的是 %@。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "That path is not executable, so Wisp is using %@."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "填的路径不可执行，现在用的是 %@。"
           }
         }
       }

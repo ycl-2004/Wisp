@@ -101,7 +101,7 @@ struct ConversationListView: View {
             }
             Button("取消", role: .cancel) { pendingDelete = nil }
         } message: {
-            Text("「\(pendingDelete?.displayTitle ?? "")」的全部消息会从本机删除，无法撤销，也没有回收站。")
+            Text("「\(pendingDelete?.displayTitle ?? "")」的全部消息会从本机永久删除，无法撤销。")
         }
     }
 

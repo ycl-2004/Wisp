@@ -119,7 +119,7 @@ struct ChatView: View {
         } message: {
             let candidates = model.evictionCandidateTitles
             if candidates.count > 1 {
-                Text("上限比现有的对话少，要删掉最久没更新的 \(candidates.count) 个：\(ListFormatter.localizedString(byJoining: candidates))。它们会被永久删除，无法撤销。")
+                Text("上限比现有的对话少，最久没更新的 \(candidates.count) 个会被永久删除：\(ListFormatter.localizedString(byJoining: candidates))。无法撤销。")
             } else {
                 Text("「\(candidates.first ?? "")」是最久没更新的那个，它会被永久删除，无法撤销。")
             }
@@ -199,9 +199,10 @@ struct ChatView: View {
                     break
                 }
             }
+            // 不带动画：流式时每秒要跟二十多次，一段接一段的滚动动画会让整条回答按屏幕刷新率重排。
             .onChange(of: store.active?.messages.last?.text) {
                 guard followsLatest else { return }
-                withAnimation(.easeOut(duration: 0.12)) { proxy.scrollTo("bottom", anchor: .bottom) }
+                proxy.scrollTo("bottom", anchor: .bottom)
             }
             // 新的一问（或换了对话）总是跳到底并恢复跟随。
             .onChange(of: store.active?.messages.count) {
@@ -317,7 +318,7 @@ struct ChatView: View {
             }
 
             if model.isSpeechDraft {
-                Text("转写草稿 · Enter 发送，附带当前上下文")
+                Text("转写草稿 · Return 发送，附带当前上下文")
                     .font(DS.meta).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.bottom, 5)
@@ -402,10 +403,10 @@ struct ChatEmptyStateView: View {
     /// 发送时会带上什么。用户靠这句判断什么会离开本机，所以跟着截图开关、回答模式和采集方式说。
     static func contextNote(sendsScreenshot: Bool, readsPageText: Bool) -> String {
         switch (sendsScreenshot, readsPageText) {
-        case (true, true): return String(localized: "发送时附带屏幕截图，并读取网页正文。直接提问即可。")
-        case (true, false): return String(localized: "发送时附带屏幕截图，不读取网页正文。直接提问即可。")
-        case (false, true): return String(localized: "发送时读取网页正文，不附带屏幕截图。直接提问即可。")
-        case (false, false): return String(localized: "发送时不附带屏幕截图，也不读取网页正文。直接提问即可。")
+        case (true, true): return String(localized: "发送时附带截图和网页正文。")
+        case (true, false): return String(localized: "发送时附带截图，不读网页正文。")
+        case (false, true): return String(localized: "发送时读取网页正文，不附带截图。")
+        case (false, false): return String(localized: "发送时不附带截图，也不读网页正文。")
         }
     }
 
@@ -561,7 +562,7 @@ private struct MessageRow: View {
                 }
                 .padding(.vertical, 4)
             } else {
-                MarkdownText(raw: message.text, showsCaret: model.isGenerating(message.id))
+                MarkdownText(raw: message.text, showsCaret: model.isGenerating(message.id), lazy: true)
                     .textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -633,7 +634,7 @@ private struct MessageRow: View {
                 }
                 .buttonStyle(PressFeedbackButtonStyle())
                 .foregroundStyle(Color.accentColor.opacity(hovering ? 1 : 0.75))
-                .help("用深入模式重新回答这个问题：读全正文、提高思考强度，替换这条回答")
+                .help("用深入模式重答（读全正文、多思考），替换这条回答")
                 .accessibilityLabel(Text("深入重答"))
             }
 

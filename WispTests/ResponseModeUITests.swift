@@ -240,8 +240,8 @@ extension ResponseModeTests {
             ChatEmptyStateView.contextNote(sendsScreenshot: $0.0, readsPageText: $0.1)
         }
         XCTAssertEqual(Set(notes).count, 4)
-        XCTAssertEqual(notes[1], String(localized: "发送时附带屏幕截图，不读取网页正文。直接提问即可。"))
-        XCTAssertEqual(notes[3], String(localized: "发送时不附带屏幕截图，也不读取网页正文。直接提问即可。"))
+        XCTAssertEqual(notes[1], String(localized: "发送时附带截图，不读网页正文。"))
+        XCTAssertEqual(notes[3], String(localized: "发送时不附带截图，也不读网页正文。"))
     }
 
     /// 英文里一个就是一个："1 turn"，不是 "1 turns"。
@@ -310,10 +310,31 @@ extension ResponseModeTests {
         XCTAssertFalse(AssistantModel.isSamePage(page, snapshot(bundle: "com.apple.Safari", url: "https://example.com/a")))
         XCTAssertFalse(AssistantModel.isSamePage(page, nil))
         XCTAssertFalse(AssistantModel.isSamePage(nil, snapshot(bundle: "com.google.Chrome", url: "https://example.com/a")))
+        // The saved URL is clipped; a page with a very long one is still the same page.
+        var long = page
+        long.url = "data:text/html;base64," + String(repeating: "A", count: 200_000)
+        XCTAssertTrue(AssistantModel.isSamePage(long, long.snapshot()))
+        var otherLong = long
+        otherLong.url = "data:text/html;base64," + String(repeating: "B", count: 200_000)
+        XCTAssertFalse(AssistantModel.isSamePage(otherLong, long.snapshot()))
+        // Two long URLs that only differ past the clip are told apart by the window title.
+        var sameStart = long
+        sameStart.url = (long.url ?? "") + "tail"
+        XCTAssertTrue(AssistantModel.isSamePage(sameStart, long.snapshot()))
+        sameStart.windowTitle = "Another page"
+        XCTAssertFalse(AssistantModel.isSamePage(sameStart, long.snapshot()))
         let editor = ContextPacket(appName: "Xcode", bundleID: "com.apple.dt.Xcode")
         XCTAssertTrue(AssistantModel.isSamePage(editor, snapshot(bundle: "com.apple.dt.Xcode", url: nil)))
         var excluded = page
         excluded.isExcluded = true
         XCTAssertFalse(AssistantModel.isSamePage(excluded, snapshot(bundle: "com.google.Chrome", url: "https://example.com/a")))
+    }
+
+    /// Caption questions set to use the API fall back to the panel's connection while no key is
+    /// stored, so they work with only an Agent CLI or Ollama connected.
+    func testCaptionQuestionsNeedAKeyToUseTheAPI() {
+        XCTAssertEqual(AssistantModel.captionConnection(asksThroughAPI: true, hasAPIKey: true), .api)
+        XCTAssertEqual(AssistantModel.captionConnection(asksThroughAPI: true, hasAPIKey: false), .current)
+        XCTAssertEqual(AssistantModel.captionConnection(asksThroughAPI: false, hasAPIKey: true), .current)
     }
 }

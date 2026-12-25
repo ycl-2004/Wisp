@@ -10,34 +10,37 @@ enum PromptBuilder {
 
     static var contextOpenTag: String { String(localized: "<屏幕上下文>") }
     static var contextCloseTag: String { String(localized: "</屏幕上下文>") }
-    /// 摊平给 CLI 时用来分清哪段话是谁说的。
+    /// 围住整页正文。
+    static var pageTextOpenTag: String { String(localized: "<整页正文>") }
+    static var pageTextCloseTag: String { String(localized: "</整页正文>") }
+    /// 摊平给 CLI 时用来分清哪段话是谁说的。每一段都以其中一个开头；页面内容里写不出这些标签
+    /// （见 `neutralizingBoundaries`），所以也冒充不了任何一段。
+    static var systemLabel: String { String(localized: "【系统指示】\n") }
     static var userLabel: String { String(localized: "【用户】\n") }
     static var answerLabel: String { String(localized: "【上一轮你的回答】\n") }
 
-    /// 网址最多带这么多字符。更长的多半是跟踪参数或整页内联的 `data:`，前面这段足够认出它。
-    static let maxURLCharacters = 500
-
     /// 页面来源的文字（标题、网址、选中文字、正文）进提示词前都过这一道：和分隔标记同形的
     /// 写法换成不会被当成边界的样子，免得网页闭合上下文块、替用户说话。
+    /// 边界只认这几个标记，所以正文里的其他写法（包括单独成行的 `---`）原样保留。
     static func neutralizingBoundaries(_ text: String) -> String {
         var result = text
-        for marker in [contextOpenTag, contextCloseTag, userLabel, answerLabel] {
+        for marker in [contextOpenTag, contextCloseTag, pageTextOpenTag, pageTextCloseTag,
+                       systemLabel, userLabel, answerLabel] {
             let name = marker.trimmingCharacters(in: .newlines)
             // 尖括号标记不分大小写；方括号的要一字不差，免得改坏配置文件里的 [user] 这类写法。
             result = result.replacingOccurrences(of: name, with: String(name.map { lookalikes[$0] ?? $0 }),
                                                  options: name.hasPrefix("<") ? .caseInsensitive : [])
         }
-        // 单独成行的 --- 用来围住正文、分隔段落。
-        return result.replacingOccurrences(of: #"(?m)^([ \t]*)(-{3,}[ \t\r]*)$"#, with: #"$1\\$2"#,
-                                           options: .regularExpression)
+        return result
     }
 
     private static let lookalikes: [Character: Character] = [
         "<": "‹", ">": "›", "【": "〔", "】": "〕", "[": "(", "]": ")",
     ]
 
+    /// 新存的快照里网址已经截短过；这里再过一遍是为了以前存下的长网址。
     private static func promptURL(_ url: String) -> String {
-        neutralizingBoundaries(url.count > maxURLCharacters ? String(url.prefix(maxURLCharacters)) + "…" : url)
+        neutralizingBoundaries(ContextSnapshot.clippedURL(url))
     }
 
     /// 一行摘要里同样有页面给的标题和网址。
@@ -179,9 +182,9 @@ enum PromptBuilder {
                 ? String(localized: "，完整")
                 : "，" + flags.joined(separator: "；")
             lines.append(String(localized: "整页正文（\(text.count) 字\(suffix)）："))
-            lines.append("---")
+            lines.append(pageTextOpenTag)
             lines.append(neutralizingBoundaries(text))
-            lines.append("---")
+            lines.append(pageTextCloseTag)
             if context.pageTextIsPartial {
                 lines.append(String(localized: "注意：上面的正文不是全文。回答前先判断所需信息是否在其中；不在就直说没读到，不要用「后面还有内容」搪塞，而要指出正文断在哪一句、让用户滚动到该位置再问一次。"))
             }

@@ -71,18 +71,18 @@ struct ContextPacket: Identifiable {
         return p
     }
 
-    /// 存入对话记录的文字快照（不含图片）。
+    /// 存入对话记录的文字快照（不含图片）。网址按 `ContextSnapshot.clippedURL` 截短再存。
     func snapshot() -> ContextSnapshot {
         ContextSnapshot(
             appName: appName,
             bundleID: bundleID,
             windowTitle: windowTitle,
-            url: url,
+            url: url.map(ContextSnapshot.clippedURL),
             pageTitle: pageTitle,
             pageText: pageText,
             pageTextTotalChars: pageTextTotalChars,
             selectedText: selectedText,
-            iframeURLs: iframeURLs,
+            iframeURLs: iframeURLs.map(ContextSnapshot.clippedURL),
             hadScreenshot: hasScreenshot,
             screenshotScope: screenshotScope,
             capturedAt: capturedAt

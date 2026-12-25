@@ -62,7 +62,7 @@ enum CaptureScope: String, CaseIterable, Identifiable, Codable {
     var detail: String {
         switch self {
         case .window:
-            return String(localized: "只截焦点应用最前面的窗口，旁边的窗口不会进画面。")
+            return String(localized: "只截焦点应用最前面的窗口，旁边的窗口不会进画面；找不到窗口时改截整块屏幕。")
         case .screen:
             return String(localized: "截焦点窗口所在的整块屏幕，旁边的窗口也在画面里。显示器越大，每个窗口里的字越小。")
         }

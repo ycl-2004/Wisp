@@ -42,7 +42,7 @@ struct ModelSwitcher: View {
             }
 
             if currentKind == .codexCLI {
-                Section("本地 Cli") {
+                Section("本地 CLI") {
                     ForEach(CLIProvider.allCases) { provider in
                         Button {
                             settings.cliProvider = provider

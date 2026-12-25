@@ -34,9 +34,33 @@ enum ModelCatalog {
         return NSHomeDirectory() + "/.codex"
     }
 
+    /// 上一次读到的 Codex 模型列表，连同当时那个文件的样子。
+    private struct CodexPresetCache {
+        var path: String
+        var modified: Date?
+        var size: Int?
+        var presets: [Preset]
+    }
+    private static let codexPresetLock = NSLock()
+    nonisolated(unsafe) private static var codexPresetCache: CodexPresetCache?
+
     /// Codex CLI 自己把可用模型缓存在 ~/.codex/models_cache.json，直接读它，不用猜。
+    /// 这个文件有几百 KB，而面板每重画一次（每敲一个字）就要问一次，所以文件没变就用上次的结果。
     static func codexPresets(codexHome: String? = nil) -> [Preset] {
         let path = (codexHome ?? defaultCodexHome) + "/models_cache.json"
+        let attributes = try? FileManager.default.attributesOfItem(atPath: path)
+        let modified = attributes?[.modificationDate] as? Date
+        let size = (attributes?[.size] as? NSNumber)?.intValue
+        codexPresetLock.lock(); defer { codexPresetLock.unlock() }
+        if let cache = codexPresetCache, cache.path == path, cache.modified == modified, cache.size == size {
+            return cache.presets
+        }
+        let presets = readCodexPresets(atPath: path)
+        codexPresetCache = CodexPresetCache(path: path, modified: modified, size: size, presets: presets)
+        return presets
+    }
+
+    private static func readCodexPresets(atPath path: String) -> [Preset] {
         guard let data = FileManager.default.contents(atPath: path),
               let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let models = object["models"] as? [[String: Any]] else {

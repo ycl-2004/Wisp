@@ -374,7 +374,7 @@ final class AuditFixes20261126Tests: XCTestCase {
 
     @MainActor
     func testAdvancedShortcutStandaloneModifierIgnoresChordsAndCapsLock() throws {
-        let monitor = AdvancedShortcutMonitor()
+        let monitor = AdvancedShortcutMonitor(mouseButtonIsDown: { false })
 
         // Left and Right Shift normalize to the same canonical Candidate.
         let leftShift = AdvancedShortcut(keyCode: UInt16(kVK_Shift), kind: .modifier)

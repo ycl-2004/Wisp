@@ -6,6 +6,8 @@ import SwiftUI
 private struct AdvancedShortcutRecorderView: View {
     @ObservedObject private var settings = AppSettings.shared
     @StateObject private var recorder = AdvancedShortcutRecorderModel()
+    /// 刚录的那组键为什么没收下；再录或换触发方式时清掉。
+    @State private var rejection: String?
 
     private var tapCount: Int { settings.shortcutTrigger.tapCount ?? 1 }
 
@@ -26,8 +28,15 @@ private struct AdvancedShortcutRecorderView: View {
                     if recorder.isRecording {
                         recorder.cancel()
                     } else {
+                        rejection = nil
                         recorder.begin(tapCount: tapCount) { shortcut in
-                            settings.advancedShortcut = shortcut
+                            // 录制期间系统级热键停着，Wisp 自己的其它快捷键也按得进来，要在这里拦。
+                            if let standard = shortcut.standardEquivalent,
+                               ShortcutConflict.isTaken(standard, recording: .toggleAssistant) {
+                                rejection = ShortcutConflict.message
+                            } else {
+                                settings.advancedShortcut = shortcut
+                            }
                         }
                     }
                 } label: {
@@ -41,12 +50,26 @@ private struct AdvancedShortcutRecorderView: View {
                     .font(.system(size: 10))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
+            } else if let rejection {
+                Text(rejection)
+                    .font(.system(size: 10))
+                    .foregroundStyle(.red)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
         .onChange(of: settings.shortcutTrigger) { _, _ in
             recorder.cancel()
+            rejection = nil
         }
         .onDisappear { recorder.cancel() }
+        // 关掉设置窗口时这一页不一定收到 onDisappear；录制不能跟着留在后台听全系统的按键。
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.willCloseNotification)) { _ in
+            if recorder.isRecording { recorder.cancel() }
+        }
+        // 切去别的应用也一样：录制期间 Wisp 的系统级热键全停着，不能一直停到碰巧按出一组键。
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in
+            if recorder.isRecording { recorder.cancel() }
+        }
     }
 
     private var buttonTitle: String {
@@ -120,7 +143,7 @@ struct PanelSettingsView: View {
                     }
                 }
             } header: {
-                SettingsSectionHeader("快捷键", info: String(localized: "标准组合保持兼容；增强模式支持 Shift、Globe/Fn、单独修饰键和双击/三击。"))
+                SettingsSectionHeader("快捷键", info: String(localized: "标准组合用普通组合键；增强模式还支持 Shift、Globe/Fn、单独修饰键和双击/三击。"))
             }
 
             Section {
@@ -145,7 +168,7 @@ struct PanelSettingsView: View {
                 ))
                 .disabled(settings.panelBackgroundOpacity >= 1)
             } header: {
-                SettingsSectionHeader("面板不透明度", info: String(localized: "调低后能看穿到底下的窗口，方便对照着提问。只有面板底会变透，文字和按钮始终清晰。"))
+                SettingsSectionHeader("面板不透明度", info: String(localized: "调低后能看到底下的窗口，方便对照着提问。只有面板底会变透。"))
             }
 
             Section {

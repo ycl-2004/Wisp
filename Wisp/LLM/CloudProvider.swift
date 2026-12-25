@@ -107,7 +107,7 @@ enum CloudProvider: String, CaseIterable, Identifiable {
                       note: String(localized: "输入 $0.030/百万 · 100 万上下文 · 最便宜")),
                 .init(slug: "minimax/minimax-m3:free",
                       title: String(localized: "MiniMax M3（免费）"),
-                      note: String(localized: "不花钱 · 100 万上下文 · 免费首选。付费版 $0.300/百万，说明底子不弱")),
+                      note: String(localized: "不花钱 · 100 万上下文 · 免费首选（付费版 $0.300/百万）")),
                 .init(slug: "thinkingmachines/inkling:free",
                       title: String(localized: "Inkling（免费备用）"),
                       note: String(localized: "不花钱 · 100 万上下文 · 免费里最强，但也最容易被占满。付费版 $1.000/百万")),

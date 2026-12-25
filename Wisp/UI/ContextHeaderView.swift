@@ -6,7 +6,6 @@ import SwiftUI
 /// 采集详情只在需要用户处理时出现。
 struct ContextHeaderView: View {
     @EnvironmentObject var model: AssistantModel
-    @EnvironmentObject var store: ConversationStore
     @Environment(\.openSettings) private var openSettings
     @ObservedObject private var settings = AppSettings.shared
     @ObservedObject private var captions = LiveCaptions.shared

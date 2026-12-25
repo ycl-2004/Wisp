@@ -10,9 +10,9 @@ enum CLIProvider: String, CaseIterable, Identifiable, Sendable {
 
     var title: String {
         switch self {
-        case .codex:      return "Codex Cli"
-        case .agy:        return "Antigravity Cli"
-        case .claudeCode: return "Claude Code Cli"
+        case .codex:      return "Codex CLI"
+        case .agy:        return "Antigravity CLI"
+        case .claudeCode: return "Claude Code CLI"
         }
     }
 }
@@ -29,7 +29,7 @@ enum ProviderKind: String, CaseIterable, Identifiable {
         switch self {
         case .openAICompatible: return String(localized: "云端接口")
         case .ollama:           return String(localized: "Ollama 本地")
-        case .codexCLI:         return "Agent Cli"
+        case .codexCLI:         return "Agent CLI"
         }
     }
 

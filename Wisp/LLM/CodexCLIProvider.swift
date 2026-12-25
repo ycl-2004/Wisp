@@ -342,8 +342,12 @@ struct CodexCLIProvider: ChatProvider {
         }
     }
 
-    /// 段落之间的分隔。两个 CLI provider 拼出来的 prompt 要长一个样。
+    /// 段落之间的分隔，只为好读：哪一段是谁说的看段首的标签，不看这条线。
+    /// 各个 CLI provider 拼出来的 prompt 要长一个样。
     static let sectionSeparator = "\n\n---\n\n"
+
+    /// Wisp 自己补在后面的说明（截图在哪、这一轮的行为约束）和系统提示词算同一个来源。
+    static func systemSection(_ text: String) -> String { PromptBuilder.systemLabel + text }
 
     /// 把 messages 摊平成正文段落，外加要附上的图片。
     ///
@@ -374,7 +378,7 @@ struct CodexCLIProvider: ChatProvider {
             let body = parts.joined(separator: "\n\n")
             guard !body.isEmpty else { continue }
             switch role {
-            case "system":    lines.append(body)
+            case "system":    lines.append(systemSection(body))
             case "assistant": lines.append(PromptBuilder.answerLabel + body)
             default:          lines.append(PromptBuilder.userLabel + body)
             }
@@ -387,9 +391,9 @@ struct CodexCLIProvider: ChatProvider {
     static func flatten(_ messages: [[String: Any]]) -> (prompt: String, images: [Data]) {
         var (sections, images) = flattenBody(messages)
         if !images.isEmpty {
-            sections.append(String(localized: "附件里是当前屏幕的截图，请结合它回答。"))
+            sections.append(systemSection(String(localized: "附件里是当前屏幕的截图，请结合它回答。")))
         }
-        sections.append(String(localized: "只回答问题本身，不要执行任何命令，不要读写文件。"))
+        sections.append(systemSection(String(localized: "只回答问题本身，不要执行任何命令，不要读写文件。")))
         return (sections.joined(separator: sectionSeparator), images)
     }
 }

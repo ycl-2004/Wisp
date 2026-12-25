@@ -47,7 +47,7 @@ struct GeneralSettingsView: View {
                     }
                 }
             } header: {
-                SettingsSectionHeader("语言", info: String(localized: "留空跟随系统；只影响 Wisp，不改系统语言。"))
+                SettingsSectionHeader("语言", info: String(localized: "默认跟随系统；只影响 Wisp，不改系统语言。"))
             }
 
             Section {
@@ -57,7 +57,7 @@ struct GeneralSettingsView: View {
                     }
                 }
             } header: {
-                SettingsSectionHeader("帮助", info: String(localized: "重新打开首次设置向导：连接模型、录屏权限和呼出快捷键都可以在里面完成。"))
+                SettingsSectionHeader("帮助", info: String(localized: "重新打开首次设置向导：连接模型、录屏权限和唤起快捷键都可以在里面完成。"))
             }
 
             Section {
@@ -178,7 +178,8 @@ struct GeneralSettingsView: View {
     private func setLaunchAtLogin(_ enabled: Bool) {
         do {
             try LaunchAtLogin.set(enabled)
-            launchError = nil
+            // 没报错却也没登记上：多半是 App 不在系统认的位置。
+            launchError = enabled && !LaunchAtLogin.isEnabled ? LaunchAtLogin.enableFailureNote : nil
         } catch {
             launchError = String(localized: "改不了登录项：\(error.localizedDescription)")
         }

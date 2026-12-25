@@ -270,7 +270,7 @@ final class AssistantModel: ObservableObject {
             // 上一页的说明作废，但「要用户去开权限」那类留着——那跟哪个页面无关，
             // 抹掉的话用户就再也看不到该去授权了。
             current.notes = current.notes.filter(\.needsUserAction)
-            current.notes.append(.info(String(localized: "已跟到新的页面，正文还没读取。发送问题时会读取当前页面。")))
+            current.notes.append(.info(String(localized: "页面换了，发送时再读取正文。")))
             pendingText = nil
             contextIsStale = true
         }
@@ -497,6 +497,9 @@ final class AssistantModel: ObservableObject {
         let conversationID: UUID
         /// 被深入重答换掉的旧回答：新回答一个字都没出来时放回去，重答失败不会让人两头落空。
         let previous: Message?
+        /// 发送时从输入框拿走的那段文字：手打或说出来的问题本身，或者跟在常用指令后面的草稿。
+        /// 一个字都没答出来、问题被撤回时放回输入框。nil 表示这次提问没动过输入框。
+        let takenFromInput: String?
         let text: StreamCoalescer
     }
     private var activeAnswer: ActiveAnswer?
@@ -507,9 +510,11 @@ final class AssistantModel: ObservableObject {
 
     /// `mode` 只管这一次：常用指令可以带着自己的模式发，不改输入框旁边那个开关。
     /// `screenshot` 同理，nil 跟随相机开关；`.current` 用面板当前的连接。
+    /// `draft` 是指令从输入框带走的草稿；nil 表示输入框里就是这个问题。
     @discardableResult
     func send(question raw: String, mode: ResponseMode, screenshot: Bool? = nil,
-              connection: QuestionConnection = .current, source: QuestionSource = .manual) -> Bool {
+              connection: QuestionConnection = .current, source: QuestionSource = .manual,
+              draft: String? = nil) -> Bool {
         let question = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !question.isEmpty, canStartQuestion else { return false }
         // 一个模型都没连上时，先打开首次设置向导，而不是让这次提问
@@ -535,7 +540,7 @@ final class AssistantModel: ObservableObject {
             guard store.active?.id == conversationID else { return cancelPreparation() }
             lastResponseSkippedPage = skippedPage
             performSend(question: question, config: config, sendScreenshot: sendScreenshot,
-                        skippedPage: skippedPage, generation: generation, source: source)
+                        skippedPage: skippedPage, generation: generation, source: source, draft: draft)
         }
         return true
     }
@@ -548,7 +553,7 @@ final class AssistantModel: ObservableObject {
             return
         }
         send(question: command.question(withDraft: input), mode: command.mode ?? settings.responseMode,
-             screenshot: command.includesScreenshot)
+             screenshot: command.includesScreenshot, draft: input)
     }
 
     /// 带上对方最近几秒说的话来问。问答放在一个只在内存里的对话里：里面有别人的原话，
@@ -579,6 +584,12 @@ final class AssistantModel: ObservableObject {
         }
     }
 
+    /// 字幕提问走哪条连接。设成走 API 而 Key 还没填时用面板当前的连接：只接了 Agent CLI 或
+    /// Ollama 的人照样能问，不会撞上一句「还没有填 API Key」。
+    nonisolated static func captionConnection(asksThroughAPI: Bool, hasAPIKey: Bool) -> QuestionConnection {
+        asksThroughAPI && hasAPIKey ? .api : .current
+    }
+
     func runAutomaticCaptionCommand(_ command: QuickCommand, words: String) {
         guard !words.isEmpty else { return }
         sendCaptionQuestion(command, words: words, draft: "", source: .automaticCaption)
@@ -590,7 +601,8 @@ final class AssistantModel: ObservableObject {
             return
         }
         let mode = command.mode ?? .quick
-        let connection: QuestionConnection = LiveCaptions.shared.asksThroughAPI ? .api : .current
+        let connection = Self.captionConnection(asksThroughAPI: LiveCaptions.shared.asksThroughAPI,
+                                                hasAPIKey: KeychainStore.load(for: settings.cloudProvider) != nil)
         guard requestConfig(for: mode, connection: connection) != nil else { return }
         // 问满了一个就换一个新的，反正都不保存。
         if let existing = store.conversations.first(where: { store.isEphemeral($0.id) }),
@@ -600,7 +612,7 @@ final class AssistantModel: ObservableObject {
         store.activateEphemeral(title: String(localized: "会议提问（不保存）"))
         send(question: command.question(withCaptions: words, draft: draft), mode: mode,
              screenshot: command.includesScreenshot,
-             connection: connection, source: source)
+             connection: connection, source: source, draft: draft)
     }
 
     /// 最后一条回答能不能用深入重答：快速模式答的、已经答完、此刻没有别的请求在跑。
@@ -657,7 +669,10 @@ final class AssistantModel: ObservableObject {
         if context.url == nil, let title = context.windowTitle, !title.isEmpty {
             return packet.windowTitle == title
         }
-        return packet.url == context.url
+        guard let url = packet.url else { return context.url == nil }
+        // 存下来的网址截短过，拿同样截短的来比。尾巴被截掉的两个网址可能只有前面这段相同，再看窗口标题。
+        guard ContextSnapshot.clippedURL(url) == context.url.map(ContextSnapshot.clippedURL) else { return false }
+        return url.count <= ContextSnapshot.maxURLCharacters || packet.windowTitle == context.windowTitle
     }
 
     /// 这一次要发出去的配置。面板的连接由 `ActiveModels` 决定，界面上显示的就是这一个；
@@ -759,7 +774,7 @@ final class AssistantModel: ObservableObject {
     }
 
     private func performSend(question: String, config: ProviderConfig, sendScreenshot: Bool,
-                             skippedPage: Bool, generation: UUID, source: QuestionSource) {
+                             skippedPage: Bool, generation: UUID, source: QuestionSource, draft: String?) {
         // A previous asynchronous screen read may finish after another send started.
         guard !isStreaming else { return }
         guard let conversation = store.ensureActive() else {
@@ -773,7 +788,9 @@ final class AssistantModel: ObservableObject {
 
         let conversationID = conversation.id
         errorText = nil
-        if source != .automaticCaption { input = "" }
+        // 自动回答不动输入框；其余的发出去就清空，记下拿走了什么，撤回时放得回去。
+        let takenFromInput = source == .automaticCaption ? nil : draft ?? question
+        if takenFromInput != nil { input = "" }
 
         let (snapshot, screenshot) = contextForSend(config: config, sendScreenshot: sendScreenshot)
         let attachedImages = source == .manual ? ScreenCapturer.loadReferencedImages(in: question) : []
@@ -781,7 +798,8 @@ final class AssistantModel: ObservableObject {
         store.append(Message(role: .user, text: question, context: snapshot, sentScreenshot: hasImage),
                      to: conversationID)
         streamAnswer(in: conversationID, config: config, screenshot: screenshot,
-                     attachedImages: attachedImages, skippedPage: skippedPage, generation: generation, restoring: nil)
+                     attachedImages: attachedImages, skippedPage: skippedPage, generation: generation, restoring: nil,
+                     takenFromInput: takenFromInput)
     }
 
     /// 这一轮附哪张截图、问题记下哪份上下文。
@@ -803,7 +821,8 @@ final class AssistantModel: ObservableObject {
     /// 给对话里最后那个问题生成回答。`previous` 是被重答替换掉的旧回答：
     /// 新回答一个字都没出来时放回去，重答失败不会让人两头落空。
     private func streamAnswer(in conversationID: UUID, config: ProviderConfig, screenshot: Data?,
-                              attachedImages: [Data] = [], skippedPage: Bool, generation: UUID, restoring previous: Message?) {
+                              attachedImages: [Data] = [], skippedPage: Bool, generation: UUID, restoring previous: Message?,
+                              takenFromInput: String? = nil) {
         let assistantMessage = Message(role: .assistant, text: "", mode: config.responseMode)
         store.appendStreaming(assistantMessage, to: conversationID)
 
@@ -819,7 +838,7 @@ final class AssistantModel: ObservableObject {
             store.updateStreaming(text: text, messageID: assistantMessage.id, in: conversationID, persistNow: false)
         }
         let answer = ActiveAnswer(messageID: assistantMessage.id, conversationID: conversationID,
-                                  previous: previous, text: text)
+                                  previous: previous, takenFromInput: takenFromInput, text: text)
         activeAnswer = answer
         isStreaming = true
         streamTask = Task { [weak self] in
@@ -832,7 +851,11 @@ final class AssistantModel: ObservableObject {
                 for try await chunk in provider.stream(messages: payload, config: config) {
                     if Task.isCancelled || self.responseGeneration != generation { throw CancellationError() }
                     let now = ProcessInfo.processInfo.systemUptime
-                    self.lastResponseTiming?.receive(chunk, at: now)
+                    // 首字记下之后就不再碰计时：它是 @Published，每片都写一次会让整个面板
+                    // 跟着每一片重排，绕开下面那道合并。
+                    if self.lastResponseTiming?.firstTextAt == nil {
+                        self.lastResponseTiming?.receive(chunk, at: now)
+                    }
                     text.append(chunk, now: now)
                     if now - lastSave >= Self.streamingSaveInterval {
                         lastSave = now
@@ -842,7 +865,7 @@ final class AssistantModel: ObservableObject {
                 try Task.checkCancellation()
                 self.lastResponseTiming?.outcome = text.text.isEmpty ? "empty" : "completed"
                 if text.text.isEmpty {
-                    self.discard(assistantMessage.id, restoring: previous, in: conversationID)
+                    self.discard(answer)
                     self.errorText = String(localized: "模型没有返回任何内容。可以换个模型名再试。")
                 } else {
                     self.store.updateStreaming(text: text.text, messageID: assistantMessage.id,
@@ -868,17 +891,33 @@ final class AssistantModel: ObservableObject {
         }
     }
 
-    /// 一个字都没出来的回答不留空壳；重答时把原来那条放回去。
-    private func discard(_ answerID: UUID, restoring previous: Message?, in conversationID: UUID) {
-        store.removeMessage(answerID, from: conversationID)
-        if let previous { store.append(previous, to: conversationID) }
+    /// 一个字都没出来的回答不留空壳。重答时把原来那条回答放回去；新提的问题则连问题一起撤回，
+    /// 否则下一问会接在一条没人答的问题后面。发送时从输入框拿走的文字放回去，按回车或再点一次
+    /// 指令就能重发。
+    ///
+    /// 撤回不能丢字：拿走的那段放不回去时（输入框里又写了别的，或者人已经去了别的对话），
+    /// 问题留在对话里。`keepingQuestion` 给应用退出用：输入框不存盘，问题撤回去就没了。
+    private func discard(_ answer: ActiveAnswer, keepingQuestion: Bool = false) {
+        store.removeMessage(answer.messageID, from: answer.conversationID)
+        if let previous = answer.previous {
+            store.append(previous, to: answer.conversationID)
+            return
+        }
+        guard !keepingQuestion else { return }
+        let taken = answer.takenFromInput ?? ""
+        let nothingToRestore = taken.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let inputIsFree = input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && store.activeID == answer.conversationID
+        guard nothingToRestore || inputIsFree,
+              store.withdrawTrailingQuestion(from: answer.conversationID) != nil else { return }
+        if !nothingToRestore { input = taken }
     }
 
     /// 回答没能说完（被停掉、出错、应用要退出）：一个字都没出来就不留空壳，否则标上「未完成」。
-    private func settleInterrupted(_ answer: ActiveAnswer) {
+    private func settleInterrupted(_ answer: ActiveAnswer, keepingQuestion: Bool = false) {
         answer.text.stop()
         if answer.text.text.isEmpty {
-            discard(answer.messageID, restoring: answer.previous, in: answer.conversationID)
+            discard(answer, keepingQuestion: keepingQuestion)
         } else {
             store.updateStreaming(text: Message.markedIncomplete(answer.text.text), messageID: answer.messageID,
                                   in: answer.conversationID, persistNow: true)
@@ -890,8 +929,10 @@ final class AssistantModel: ObservableObject {
         if let activeAnswer {
             responseGeneration = UUID()
             streamTask?.cancel()
-            settleInterrupted(activeAnswer)
+            settleInterrupted(activeAnswer, keepingQuestion: true)
             self.activeAnswer = nil
+            streamTask = nil
+            isStreaming = false
         }
         store.flush()
     }

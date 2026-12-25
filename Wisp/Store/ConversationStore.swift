@@ -445,6 +445,21 @@ final class ConversationStore: ObservableObject {
         persist()
     }
 
+    /// 撤回对话末尾那条没得到回答的提问，返回它的文字；末尾不是提问就什么都不做。
+    /// 对话因此一句提问都不剩、标题又是拿这句起的，标题一起还原，等下一问重新起。
+    @discardableResult
+    func withdrawTrailingQuestion(from id: UUID) -> String? {
+        guard let ci = conversations.firstIndex(where: { $0.id == id }),
+              let question = conversations[ci].messages.last, question.role == .user else { return nil }
+        conversations[ci].messages.removeLast()
+        if !conversations[ci].messages.contains(where: { $0.role == .user }),
+           conversations[ci].title == Conversation.title(fromQuestion: question.text) {
+            conversations[ci].title = Conversation.untitledSentinel
+        }
+        persist()
+        return question.text
+    }
+
     func delete(_ id: UUID) {
         conversations.removeAll { $0.id == id }
         ephemeralIDs.remove(id)

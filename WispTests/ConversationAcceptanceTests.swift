@@ -12,6 +12,36 @@ final class ConversationAcceptanceTests: XCTestCase {
     func testConversationLimitsRequireExplicitEviction() throws { try onMainActor { try self.impl_testConversationLimitsRequireExplicitEviction() } }
     func testNewerConversationFormatIsPreservedUntilExplicitArchive() throws { try onMainActor { try self.impl_testNewerConversationFormatIsPreservedUntilExplicitArchive() } }
     func testCorruptHistoryIsBackedUpAndSurvivingMessagesRemainReadable() throws { try onMainActor { try self.impl_testCorruptHistoryIsBackedUpAndSurvivingMessagesRemainReadable() } }
+    func testWithdrawingAnUnansweredQuestion() throws { try onMainActor { try self.impl_testWithdrawingAnUnansweredQuestion() } }
+
+    @MainActor
+    private func impl_testWithdrawingAnUnansweredQuestion() throws {
+        try withStore { store, file, settings in
+            let conversation = try XCTUnwrap(store.createNew())
+            store.append(Message(role: .user, text: "never answered"), to: conversation.id)
+            XCTAssertEqual(store.active?.title, "never answered")
+
+            // The only question goes, and so does the title it gave the conversation.
+            XCTAssertEqual(store.withdrawTrailingQuestion(from: conversation.id), "never answered")
+            XCTAssertEqual(store.active?.messages.count, 0)
+            XCTAssertTrue(try XCTUnwrap(store.active).isUntitled)
+            XCTAssertTrue(store.activeIsBlank)
+            let reloaded = ConversationStore(fileURL: file, settings: settings)
+            XCTAssertEqual(reloaded.active?.messages.count, 0)
+
+            // The next question names it again.
+            store.append(Message(role: .user, text: "answered"), to: conversation.id)
+            store.append(Message(role: .assistant, text: "answer"), to: conversation.id)
+            XCTAssertEqual(store.active?.title, "answered")
+
+            // An answered question is not withdrawn; a later unanswered one is, and the title stays.
+            XCTAssertNil(store.withdrawTrailingQuestion(from: conversation.id))
+            store.append(Message(role: .user, text: "follow-up"), to: conversation.id)
+            XCTAssertEqual(store.withdrawTrailingQuestion(from: conversation.id), "follow-up")
+            XCTAssertEqual(store.active?.messages.map(\.text), ["answered", "answer"])
+            XCTAssertEqual(store.active?.title, "answered")
+        }
+    }
 
     @MainActor
     private func impl_testConversationCreateStreamReloadSelectAndDelete() throws {

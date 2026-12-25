@@ -41,7 +41,7 @@ struct ResponseModeToggle: View {
                     VStack(alignment: .leading, spacing: 8) {
                         Text(timing.display).font(DS.meta.monospacedDigit())
                         if model.lastResponseSkippedPage {
-                            Text("本轮跳过了新的整页正文采集。").foregroundStyle(.orange)
+                            Text("这次没有重新读整页正文。").foregroundStyle(.orange)
                         }
                         Text("计时仅保存在内存；首字不代表答案正确。").foregroundStyle(.secondary)
                     }
@@ -110,8 +110,7 @@ struct ResponseModeSettings: View {
                 Text("速度与准确性").font(.system(size: 13, weight: .semibold))
                 InfoButton(message: [
                     settings.responseMode.explanation,
-                    String(localized: "没有单独指定时，快速直接用默认模型；深入在 Antigravity 上自动换成默认模型的 High 思考档，在 Codex 和 API 上用同一个模型、调高思考强度。"),
-                    String(localized: "所有模式均优先请求可用的 Fast／Priority；模型不因加速自动更换。"),
+                    String(localized: "没单独指定模型时：快速用默认模型；深入想得更深（Antigravity 换 High 档，Codex 和 API 调高思考强度）。"),
                     String(localized: "回答期间可修改；下次提问生效。")
                 ].joined(separator: "\n\n"))
             }

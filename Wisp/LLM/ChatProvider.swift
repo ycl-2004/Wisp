@@ -88,13 +88,13 @@ enum ProviderError: LocalizedError {
         case .cancelled:
             return String(localized: "已取消。")
         case .codexNotFound:
-            return String(localized: "找不到 codex 可执行文件。请在设置里填它的完整路径，或先装好 Codex Cli。")
+            return String(localized: "找不到 codex 可执行文件。请在设置里填它的完整路径，或先装好 Codex CLI。")
         case .codexFailed(let detail, let status):
             return String(localized: "codex 执行失败（退出码 \(status)）：\(detail)")
         case .codexTimedOut(let seconds, let detail):
             return String(localized: "codex 超过 \(seconds) 秒没有返回，已经把它停掉了。可以换个更小的模型，或者先在终端直接跑一次 codex 确认它是通的。") + Self.lastOutput(detail)
         case .agyNotFound:
-            return String(localized: "找不到 agy 可执行文件。请先安装并登录 Antigravity Cli，或在设置里填它的完整路径。")
+            return String(localized: "找不到 agy 可执行文件。请先安装并登录 Antigravity CLI，或在设置里填它的完整路径。")
         case .agyFailed(let detail, let status):
             return String(localized: "agy 执行失败（退出码 \(status)）：\(detail)")
         case .agyTimedOut(let seconds, let detail):
@@ -112,7 +112,7 @@ enum ProviderError: LocalizedError {
         case .ollamaTimedOut(let seconds):
             return String(localized: "Ollama 超过 \(seconds) 秒没有返回内容，已经中断。大模型第一次加载会很慢：换一个小一点的模型，或先在终端用 `ollama run` 把它加载好再问。")
         case .offline:
-            return String(localized: "现在连不上网。检查一下网络，或者改用 Ollama / Agent Cli 这种本地接法。")
+            return String(localized: "现在连不上网。检查一下网络，或者改用 Ollama / Agent CLI 这种本地接法。")
         case .timedOut(let seconds):
             return String(localized: "等了 \(seconds) 秒还没有任何响应，已经中断。可能是网络不稳，或者这个接口太慢。")
         }
@@ -361,7 +361,8 @@ enum CLICommand {
         }
         if process.isRunning {
             timedOut = !Task.isCancelled
-            process.terminate()
+            // 连同它起的进程一起停：包装脚本后面卡住的才是真正的 CLI。
+            process.terminateThenKill()
             // SIGTERM 不一定收得住，而收不住就是死局：管道一直开着，这个
             // 调用再也不返回，设置页会一直停在「测试中…」。取消时 Task.sleep
             // 会立即抛错返回、退化成 100% CPU 空转，收尾用不受取消影响的短等待。
@@ -472,12 +473,13 @@ enum CLIPrompt {
     ///   各家的输入上限差得很远，所以由调用方给。
     static func compose(sections: [String], imagePaths: [String], budget: Int) -> String {
         var sections = fit(sections, budget: budget)
+        let system = CodexCLIProvider.systemSection
         if imagePaths.isEmpty {
-            sections.append(String(localized: "只回答问题本身，不要执行任何命令，不要读写文件。"))
+            sections.append(system(String(localized: "只回答问题本身，不要执行任何命令，不要读写文件。")))
         } else {
             let list = imagePaths.map { "- \($0)" }.joined(separator: "\n")
-            sections.append(String(localized: "下面这些文件是当前屏幕的截图，请先读取它们，再结合看到的内容回答：\n\(list)"))
-            sections.append(String(localized: "只回答问题本身。除了上面列出的截图文件，不要读写任何其它文件，也不要执行别的命令。"))
+            sections.append(system(String(localized: "下面这些文件是当前屏幕的截图，请先读取它们，再结合看到的内容回答：\n\(list)")))
+            sections.append(system(String(localized: "只回答问题本身。除了上面列出的截图文件，不要读写任何其它文件，也不要执行别的命令。")))
         }
         return sections.joined(separator: CodexCLIProvider.sectionSeparator)
     }

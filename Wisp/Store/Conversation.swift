@@ -59,6 +59,15 @@ struct ContextSnapshot: Codable, Hashable {
     var screenshotScope: CaptureScope = .window
     var capturedAt: Date
 
+    /// 网址最多留这么多字符。更长的多半是跟踪参数或整页内联的 `data:`，前面这段足够认出它；
+    /// 存进对话文件和发给模型的都按这个上限。
+    static let maxURLCharacters = 500
+
+    /// 超过上限的网址截到上限并接一个省略号。截过的再截一次结果不变。
+    static func clippedURL(_ url: String) -> String {
+        url.count > maxURLCharacters ? String(url.prefix(maxURLCharacters)) + "…" : url
+    }
+
     var summaryLine: String {
         var parts: [String] = [appName]
         if let t = pageTitle ?? windowTitle, !t.isEmpty { parts.append(t) }
@@ -182,9 +191,14 @@ struct Conversation: Codable, Identifiable, Hashable {
     mutating func retitleFromFirstUserMessage() {
         guard title == Self.untitledSentinel || title.isEmpty,
               let first = messages.first(where: { $0.role == .user }) else { return }
-        let trimmed = first.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        title = Self.title(fromQuestion: first.text)
+    }
+
+    /// 拿第一句提问起的标题。
+    static func title(fromQuestion text: String) -> String {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
             .replacingOccurrences(of: "\n", with: " ")
-        title = trimmed.isEmpty ? Self.untitledSentinel : String(trimmed.prefix(40))
+        return trimmed.isEmpty ? untitledSentinel : String(trimmed.prefix(40))
     }
 
     init(id: UUID = UUID(), title: String = "新对话", createdAt: Date = Date(),
