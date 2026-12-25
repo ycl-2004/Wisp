@@ -179,15 +179,16 @@ struct ContextHeaderView: View {
     private var subtitle: String? {
         guard let packet = model.packet else { return nil }
         if packet.isExcluded { return String(localized: "已排除") }
-        if let url = packet.url, !url.isEmpty { return shortURL(url) }
+        if let url = packet.url, !url.isEmpty { return Self.shortURL(url) }
         if let title = packet.windowTitle, !title.isEmpty { return title }
         return nil
     }
 
-    private func shortURL(_ raw: String) -> String {
+    /// 头部放不下整个网址：只留主机名和路径，开头的 `www.` 去掉。
+    static func shortURL(_ raw: String) -> String {
         guard let components = URLComponents(string: raw), let host = components.host else { return raw }
         let path = components.path == "/" ? "" : components.path
-        return host.replacingOccurrences(of: "www.", with: "") + path
+        return (host.hasPrefix("www.") ? String(host.dropFirst(4)) : host) + path
     }
 
     private var screenshotChipText: String {

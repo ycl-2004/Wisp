@@ -12,24 +12,23 @@ struct MarkdownText: View {
     /// 否则在 850pt 宽的面板里它会被推到整行最右边，离真正的行尾十万八千里。
     var showsCaret: Bool = false
 
-    private static let parseLimit = 40_000
-
     var body: some View {
-        if raw.count > Self.parseLimit {
-            Text(raw).font(font).textSelection(.enabled)
-        } else {
-            let blocks = MarkdownBlock.parse(raw)
-            VStack(alignment: .leading, spacing: 8) {
-                ForEach(Array(blocks.enumerated()), id: \.offset) { index, block in
-                    view(for: block, caret: showsCaret && index == blocks.count - 1)
-                }
-                // 代码块和表格是独立卡片，光标塞不进去，只能另起一行。
-                if showsCaret, let last = blocks.last, !last.acceptsInlineCaret {
-                    BlinkingCaret()
-                }
+        let (formatted, plain) = MarkdownBlock.split(raw)
+        let blocks = MarkdownBlock.parse(formatted)
+        VStack(alignment: .leading, spacing: 8) {
+            ForEach(Array(blocks.enumerated()), id: \.offset) { index, block in
+                view(for: block, caret: showsCaret && plain.isEmpty && index == blocks.count - 1)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            if !plain.isEmpty {
+                text(AttributedString(plain), caret: showsCaret)
+                    .font(font)
+                    .lineSpacing(3.5)
+            } else if showsCaret, let last = blocks.last, !last.acceptsInlineCaret {
+                // 代码块和表格是独立卡片，光标塞不进去，只能另起一行。
+                BlinkingCaret()
+            }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     @ViewBuilder
@@ -86,10 +85,15 @@ struct MarkdownText: View {
         }
     }
 
-    private func inline(_ text: String, caret: Bool = false) -> Text {
-        let base = Text(MarkdownBlock.attributed(text))
-        guard caret else { return base }
-        return base + Text(verbatim: "\u{2007}▍").foregroundColor(.accentColor)
+    private func inline(_ source: String, caret: Bool = false) -> Text {
+        text(MarkdownBlock.attributed(source), caret: caret)
+    }
+
+    private func text(_ content: AttributedString, caret: Bool) -> Text {
+        guard caret else { return Text(content) }
+        var mark = AttributedString("\u{2007}▍")
+        mark.swiftUI.foregroundColor = .accentColor
+        return Text(content + mark)
     }
 }
 
@@ -254,6 +258,19 @@ enum MarkdownBlock {
         }
     }
 
+    /// 排版的长度上限。
+    private static let parseLimit = 40_000
+
+    /// 超长内容只排版前面这一段，剩下的原样接在后面。断在换行处，免得一行劈成两截。
+    static func split(_ raw: String, limit: Int = parseLimit) -> (formatted: String, plain: String) {
+        guard raw.count > limit else { return (raw, "") }
+        let head = raw.prefix(limit)
+        guard let lineBreak = head.lastIndex(where: \.isNewline) else {
+            return (String(head), String(raw.dropFirst(limit)))
+        }
+        return (String(raw[..<lineBreak]), String(raw[raw.index(after: lineBreak)...]))
+    }
+
     static func parse(_ raw: String) -> [MarkdownBlock] {
         var blocks: [MarkdownBlock] = []
         var paragraph: [String] = []
@@ -379,13 +396,14 @@ enum MarkdownBlock {
     }
 
     private static func isTableSeparator(_ line: String) -> Bool {
-        guard line.contains("|") else { return false }
+        // `- ` 开头的是列表项（GFM 里列表先于表格）。
+        guard line.contains("|"), !line.hasPrefix("- ") else { return false }
         let cells = parseTableRow(line)
         guard !cells.isEmpty else { return false }
         return cells.allSatisfy { cell in
             let marker = cell.trimmingCharacters(in: .whitespaces)
                 .trimmingCharacters(in: CharacterSet(charactersIn: ":"))
-            return marker.count >= 3 && marker.allSatisfy { $0 == "-" }
+            return !marker.isEmpty && marker.allSatisfy { $0 == "-" }
         }
     }
 

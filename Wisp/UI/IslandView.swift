@@ -77,7 +77,8 @@ struct IslandView: View {
             .contentShape(Capsule())
             .onHover { hovering in model.setHovered(hovering) }
             .onTapGesture { PanelController.shared.show() }
-            .accessibilityElement()
+            // 生成时药丸里有「停止」，要让 VoiceOver 进得去。
+            .accessibilityElement(children: model.isGenerating ? .contain : .ignore)
             .accessibilityLabel(Text("唤起助手"))
             .accessibilityAddTraits(.isButton)
             .accessibilityAction { PanelController.shared.show() }
@@ -269,7 +270,7 @@ struct IslandView: View {
             .contentShape(Rectangle())
             .onHover { hovering in model.setHovered(hovering) }
             .onTapGesture { PanelController.shared.show() }
-            .accessibilityElement()
+            .accessibilityElement(children: model.isGenerating ? .contain : .ignore)
             .accessibilityLabel(Text("唤起助手"))
             .accessibilityAddTraits(.isButton)
             .accessibilityAction { PanelController.shared.show() }
@@ -308,7 +309,7 @@ struct IslandView: View {
 
     private var notchDetailRow: some View {
         HStack(spacing: 6) {
-            Text(model.isGenerating ? "生成中…" : model.hint)
+            Text(model.isGenerating ? String(localized: "生成中…") : model.hint)
                 .font(.system(size: 10))
                 .foregroundStyle(.white.opacity(0.6))
                 .lineLimit(1)

@@ -2085,9 +2085,21 @@
     "%lld 分钟前": {
       "localizations": {
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld minutes ago"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld minute ago"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld minutes ago"
+                }
+              }
+            }
           }
         },
         "zh-Hans": {
@@ -2277,9 +2289,21 @@
     "Ollama 在运行，装了 %lld 个模型，但没找到能读图的。": {
       "localizations": {
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ollama is running with %lld models installed, but none of them can read images."
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Ollama is running with %lld model installed, but it can't read images."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Ollama is running with %lld models installed, but none of them can read images."
+                }
+              }
+            }
           }
         },
         "zh-Hans": {
@@ -3605,9 +3629,21 @@
     "已经有 %lld 个对话，到上限了。可以自己删一个，或者让它顶掉最久没用的那个。": {
       "localizations": {
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "You have %lld conversations, which is the limit. Delete one yourself, or let Wisp drop the least recently used one."
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "You have %lld conversation, which is the limit. Delete it yourself, or let Wisp drop it."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "You have %lld conversations, which is the limit. Delete one yourself, or let Wisp drop the least recently used one."
+                }
+              }
+            }
           }
         },
         "zh-Hans": {
@@ -4437,9 +4473,21 @@
     "最多保留 %lld 个对话": {
       "localizations": {
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Keep at most %lld conversations"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Keep at most %lld conversation"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Keep at most %lld conversations"
+                }
+              }
+            }
           }
         },
         "zh-Hans": {
@@ -5189,9 +5237,21 @@
     "等待 %lld 秒": {
       "localizations": {
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wait %lld seconds"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Wait %lld second"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Wait %lld seconds"
+                }
+              }
+            }
           }
         },
         "zh-Hans": {
@@ -5877,9 +5937,21 @@
     "页面含 %lld 个跨域嵌入框架，其内部文字读不到，只能靠截图判断。": {
       "localizations": {
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The page contains %lld cross-origin embedded frames whose text cannot be read — judge those from the screenshot."
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "The page contains %lld cross-origin embedded frame whose text cannot be read — judge it from the screenshot."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "The page contains %lld cross-origin embedded frames whose text cannot be read — judge those from the screenshot."
+                }
+              }
+            }
           }
         },
         "zh-Hans": {
@@ -6946,22 +7018,6 @@
         }
       }
     },
-    "Wisp 会在发送时读取屏幕截图与正文上下文，直接提问即可。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wisp reads a screenshot and page text when you send. Just ask."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wisp 会在发送时读取屏幕截图与正文上下文，直接提问即可。"
-          }
-        }
-      }
-    },
     "请提炼当前网页的核心要点和关键结论，分条列出。": {
       "localizations": {
         "en": {
@@ -7141,9 +7197,21 @@
     "%lld 轮": {
       "localizations": {
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld turns"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld turn"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld turns"
+                }
+              }
+            }
           }
         },
         "zh-Hans": {
@@ -9772,6 +9840,70 @@
           "stringUnit": {
             "state": "translated",
             "value": "连接 Soniox 超时，请检查网络后重试。"
+          }
+        }
+      }
+    },
+    "发送时附带屏幕截图，并读取网页正文。直接提问即可。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sending attaches a screenshot and reads the page text. Just ask."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "发送时附带屏幕截图，并读取网页正文。直接提问即可。"
+          }
+        }
+      }
+    },
+    "发送时附带屏幕截图，不读取网页正文。直接提问即可。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sending attaches a screenshot; page text isn't read. Just ask."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "发送时附带屏幕截图，不读取网页正文。直接提问即可。"
+          }
+        }
+      }
+    },
+    "发送时读取网页正文，不附带屏幕截图。直接提问即可。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sending reads the page text; no screenshot is attached. Just ask."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "发送时读取网页正文，不附带屏幕截图。直接提问即可。"
+          }
+        }
+      }
+    },
+    "发送时不附带屏幕截图，也不读取网页正文。直接提问即可。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sending attaches no screenshot and reads no page text. Just ask."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "发送时不附带屏幕截图，也不读取网页正文。直接提问即可。"
           }
         }
       }

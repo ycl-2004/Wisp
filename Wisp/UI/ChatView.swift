@@ -392,9 +392,20 @@ struct ChatView: View {
 struct ChatEmptyStateView: View {
     @EnvironmentObject var model: AssistantModel
     @ObservedObject private var commands = QuickCommandStore.shared
+    @ObservedObject private var settings = AppSettings.shared
 
     private var appName: String {
         model.packet?.appName ?? String(localized: "当前应用")
+    }
+
+    /// 发送时会带上什么。用户靠这句判断什么会离开本机，所以跟着截图开关、回答模式和采集方式说。
+    static func contextNote(sendsScreenshot: Bool, readsPageText: Bool) -> String {
+        switch (sendsScreenshot, readsPageText) {
+        case (true, true): return String(localized: "发送时附带屏幕截图，并读取网页正文。直接提问即可。")
+        case (true, false): return String(localized: "发送时附带屏幕截图，不读取网页正文。直接提问即可。")
+        case (false, true): return String(localized: "发送时读取网页正文，不附带屏幕截图。直接提问即可。")
+        case (false, false): return String(localized: "发送时不附带屏幕截图，也不读取网页正文。直接提问即可。")
+        }
     }
 
     var body: some View {
@@ -412,7 +423,9 @@ struct ChatEmptyStateView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("问点关于「\(appName)」的事")
                         .font(.system(size: 13, weight: .medium))
-                    Text("Wisp 会在发送时读取屏幕截图与正文上下文，直接提问即可。")
+                    Text(Self.contextNote(sendsScreenshot: settings.sendScreenshot,
+                                          readsPageText: settings.responseMode.capturesPageText
+                                              && settings.captureMode.readsPageText))
                         .font(DS.meta)
                         .foregroundStyle(.secondary)
                 }

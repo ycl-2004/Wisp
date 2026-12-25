@@ -214,6 +214,40 @@ extension ResponseModeTests {
         try XCTUnwrap(bitmap.representation(using: .png, properties: [:])).write(to: URL(fileURLWithPath: "/private/tmp/wisp-model-settings.png"))
     }
 
+    /// 头部只去掉开头的 `www.`：别处出现的是域名的一部分。
+    @MainActor
+    func testHeaderAddressDropsOnlyALeadingWWW() {
+        XCTAssertEqual(ContextHeaderView.shortURL("https://www.example.com/"), "example.com")
+        XCTAssertEqual(ContextHeaderView.shortURL("https://awww.example.com/a"), "awww.example.com/a")
+        XCTAssertEqual(ContextHeaderView.shortURL("https://docs.www.example.com"), "docs.www.example.com")
+        XCTAssertEqual(ContextHeaderView.shortURL("not a url"), "not a url")
+    }
+
+    /// 空对话的说明跟着截图开关和正文读取走：用户靠这句判断什么会离开本机。
+    @MainActor
+    func testEmptyStateSaysWhatSendingAttaches() {
+        let notes = [(true, true), (true, false), (false, true), (false, false)].map {
+            ChatEmptyStateView.contextNote(sendsScreenshot: $0.0, readsPageText: $0.1)
+        }
+        XCTAssertEqual(Set(notes).count, 4)
+        XCTAssertEqual(notes[1], String(localized: "发送时附带屏幕截图，不读取网页正文。直接提问即可。"))
+        XCTAssertEqual(notes[3], String(localized: "发送时不附带屏幕截图，也不读取网页正文。直接提问即可。"))
+    }
+
+    /// 英文里一个就是一个："1 turn"，不是 "1 turns"。
+    @MainActor
+    func testEnglishCountsUseTheSingularForOne() throws {
+        let path = try XCTUnwrap(Bundle.main.path(forResource: "en", ofType: "lproj"))
+        let english = try XCTUnwrap(Bundle(path: path))
+        let locale = Locale(identifier: "en")
+        XCTAssertEqual(String(localized: "\(1) 轮", bundle: english, locale: locale), "1 turn")
+        XCTAssertEqual(String(localized: "\(2) 轮", bundle: english, locale: locale), "2 turns")
+        XCTAssertEqual(String(localized: "\(1) 分钟前", bundle: english, locale: locale), "1 minute ago")
+        XCTAssertEqual(String(localized: "等待 \(1) 秒", bundle: english, locale: locale), "Wait 1 second")
+        XCTAssertEqual(String(localized: "最多保留 \(1) 个对话", bundle: english, locale: locale),
+                       "Keep at most 1 conversation")
+    }
+
     /// A re-answer reads the page again only when the question was about the page still open.
     func testReanswerRereadsOnlyTheSamePage() {
         func snapshot(bundle: String?, url: String?) -> ContextSnapshot {
