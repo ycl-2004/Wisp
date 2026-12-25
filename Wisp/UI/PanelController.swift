@@ -351,7 +351,7 @@ final class PanelController: NSObject, NSWindowDelegate {
         let height = AssistantModel.shared.isCollapsed ? currentCollapsedHeight : storedExpandedHeight
         let size = NSSize(width: storedWidth, height: height)
         let frame = ScreenGeometry.panelFrame(size: size, savedOrigin: storedOrigin,
-                                              displays: NSScreen.screens.map { ($0.frame, $0.visibleFrame) },
+                                              displays: ScreenGeometry.usableScreens.map { ($0.frame, $0.visibleFrame) },
                                               fallback: screen.visibleFrame)
         panel.setFrame(frame, display: false)
     }

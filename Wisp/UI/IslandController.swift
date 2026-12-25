@@ -211,7 +211,7 @@ final class IslandController: NSObject {
     }
 
     private static func screen(containing point: NSPoint) -> NSScreen? {
-        NSScreen.screens.first { $0.frame.contains(point) }
+        ScreenGeometry.usableScreens.first { $0.frame.contains(point) }
     }
 
     /// 0.2.0 开发期存的是窗口原点，现在存小圆中心。读到旧值就地换算一次，别让位置丢了。

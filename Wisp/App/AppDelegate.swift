@@ -28,6 +28,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
+        AppSettings.shared.discardUnsupportedDebugDump()
 
         // 诊断入口要求 DEBUG 和显式 WISP_DIAGNOSTICS；普通 Debug 也不开放。
         // 日常版本里留着它们等于把已经拿到的
