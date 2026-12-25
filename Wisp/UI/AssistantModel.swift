@@ -447,17 +447,28 @@ final class AssistantModel: ObservableObject {
     }
 
     func delete(_ id: UUID) {
-        // 删的正是在回答的那个：先停下，别让请求继续烧 token、药丸继续显示「生成中」。
-        // 准备阶段还没开始流，那时在答的就是当前对话（准备期间切换对话会作废这次提问）。
-        let answering = isStreaming ? answeringConversationID : (isPreparingResponse ? store.active?.id : nil)
-        if let answering, answering == id {
-            stopStreaming()
-            responseGeneration = UUID()
-            isStreaming = false
-            answeringConversationID = nil
-            streamTask = nil
-        }
+        abandonAnswer(in: id)
         store.delete(id)
+    }
+
+    /// 字幕停下时那个不保存的对话会被丢掉：正在给它生成的回答也一起停。不停的话请求在后台
+    /// 接着跑，「正在回答」一直挡着新的提问，屏幕上却什么都没有。
+    func abandonEphemeralAnswer() {
+        for conversation in store.conversations where store.isEphemeral(conversation.id) {
+            abandonAnswer(in: conversation.id)
+        }
+    }
+
+    /// 要丢掉的正是在回答的那个对话：先停下，别让请求继续烧 token、药丸继续显示「生成中」。
+    /// 准备阶段还没开始流，那时在答的就是当前对话（准备期间切换对话会作废这次提问）。
+    private func abandonAnswer(in id: UUID) {
+        let answering = isStreaming ? answeringConversationID : (isPreparingResponse ? store.active?.id : nil)
+        guard let answering, answering == id else { return }
+        stopStreaming()
+        responseGeneration = UUID()
+        isStreaming = false
+        activeAnswer = nil
+        streamTask = nil
     }
 
     // MARK: - 发送
@@ -479,8 +490,19 @@ final class AssistantModel: ObservableObject {
 
     /// 截图期间按了回车：拍完立即发送。藏面板、按停止时作废。
     private var sendsAfterCapture = false
-    /// 正在流式回答的对话。用户可以边等边切去别的对话，所以不能拿当前对话代替。
-    private var answeringConversationID: UUID?
+    /// 正在生成的那条回答。用户可以边等边切去别的对话，所以不能拿当前对话的最后一条代替。
+    private struct ActiveAnswer {
+        let messageID: UUID
+        let conversationID: UUID
+        /// 被深入重答换掉的旧回答：新回答一个字都没出来时放回去，重答失败不会让人两头落空。
+        let previous: Message?
+        let text: StreamCoalescer
+    }
+    private var activeAnswer: ActiveAnswer?
+    private var answeringConversationID: UUID? { activeAnswer?.conversationID }
+
+    /// 这条消息是不是此刻正在生成的回答。
+    func isGenerating(_ messageID: UUID) -> Bool { isStreaming && activeAnswer?.messageID == messageID }
 
     /// `mode` 只管这一次：常用指令可以带着自己的模式发，不改输入框旁边那个开关。
     /// `screenshot` 同理，nil 跟随相机开关；`.current` 用面板当前的连接。
@@ -673,6 +695,7 @@ final class AssistantModel: ObservableObject {
         isPreparingResponse = false
         preparationTask = nil
         preparingSource = nil
+        stageDeferredSpeechDraft()
     }
 
     private func cancelPreparation() {
@@ -684,9 +707,24 @@ final class AssistantModel: ObservableObject {
     /// 按住说话的那段话最多这么长，连同输入框里已有的文字。
     static let speechDraftLimit = 12_000
 
-    /// 把按住说话听到的话接在输入框已有文字后面。
+    /// 有回答在准备或生成。
+    var isAnswering: Bool { isStreaming || isPreparingResponse }
+
+    /// 准备阶段（截图、读正文）里说的话先存在这里：那时输入框锁着，提问发出去的那一刻还会被
+    /// 清空，直接接进去会被一起清掉。准备一结束就放进输入框。
+    private var deferredSpeechDraft: String?
+
+    /// 把按住说话听到的话接在输入框已有文字后面。回答正在生成时也接：话不能因为它在忙就丢掉。
+    /// 只有放不下（超过 `speechDraftLimit`）才返回 false。
     @discardableResult
     func stageSpeechDraft(_ text: String) -> Bool {
+        guard !text.isEmpty else { return false }
+        if isPreparingResponse {
+            let held = deferredSpeechDraft.map { $0 + "\n\n" + text } ?? text
+            guard held.count <= Self.speechDraftLimit else { return false }
+            deferredSpeechDraft = held
+            return true
+        }
         guard let draft = speechDraft(appending: text) else { return false }
         input = draft
         isSpeechDraft = true
@@ -696,7 +734,9 @@ final class AssistantModel: ObservableObject {
         return true
     }
 
+    /// 没有回答在跑就直接发出去；有的话放进输入框，等它结束由用户自己发。
     func submitSpeech(_ text: String) -> Bool {
+        guard !isAnswering else { return stageSpeechDraft(text) }
         guard let draft = speechDraft(appending: text) else { return false }
         if send(question: draft, mode: settings.responseMode, source: .pushToTalk) {
             showsConversationList = false
@@ -706,9 +746,15 @@ final class AssistantModel: ObservableObject {
     }
 
     private func speechDraft(appending text: String) -> String? {
-        guard !text.isEmpty, !isStreaming, !isPreparingResponse else { return nil }
+        guard !text.isEmpty else { return nil }
         let draft = input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? text : input + "\n\n" + text
         return draft.count <= Self.speechDraftLimit ? draft : nil
+    }
+
+    private func stageDeferredSpeechDraft() {
+        guard let text = deferredSpeechDraft else { return }
+        deferredSpeechDraft = nil
+        stageSpeechDraft(text)
     }
 
     private func performSend(question: String, config: ProviderConfig, sendScreenshot: Bool,
@@ -749,12 +795,16 @@ final class AssistantModel: ObservableObject {
         return (snapshot, screenshotToSend)
     }
 
+    /// 生成途中隔这么久把已经出来的字写一次盘。写的是带「未完成」标记的那一份（见
+    /// `ConversationStore`），只为进程中途没了时不至于整段丢掉；正常收尾另外会写。
+    static let streamingSaveInterval: TimeInterval = 3
+
     /// 给对话里最后那个问题生成回答。`previous` 是被重答替换掉的旧回答：
     /// 新回答一个字都没出来时放回去，重答失败不会让人两头落空。
     private func streamAnswer(in conversationID: UUID, config: ProviderConfig, screenshot: Data?,
                               attachedImages: [Data] = [], skippedPage: Bool, generation: UUID, restoring previous: Message?) {
         let assistantMessage = Message(role: .assistant, text: "", mode: config.responseMode)
-        store.append(assistantMessage, to: conversationID)
+        store.appendStreaming(assistantMessage, to: conversationID)
 
         let history = store.conversations.first { $0.id == conversationID }?.messages ?? []
         let payloadMessages = Array(history.dropLast())
@@ -763,42 +813,43 @@ final class AssistantModel: ObservableObject {
                                           skippedPageCapture: skippedPage)
 
         lastResponseTiming?.requestStartedAt = ProcessInfo.processInfo.systemUptime
-        answeringConversationID = conversationID
+        let text = StreamCoalescer { [store] text in
+            store.updateStreaming(text: text, messageID: assistantMessage.id, in: conversationID, persistNow: false)
+        }
+        let answer = ActiveAnswer(messageID: assistantMessage.id, conversationID: conversationID,
+                                  previous: previous, text: text)
+        activeAnswer = answer
         isStreaming = true
         streamTask = Task { [weak self] in
             guard let self else { return }
-            var accumulated = ""
-            var counter = 0
+            // 无论怎么离开，攒着没交的那几片都不再往一条已经收尾或被丢掉的消息上写。
+            defer { text.stop() }
+            var lastSave = ProcessInfo.processInfo.systemUptime
             do {
                 let provider = ProviderConfig.provider(for: config)
                 for try await chunk in provider.stream(messages: payload, config: config) {
                     if Task.isCancelled || self.responseGeneration != generation { throw CancellationError() }
-                    self.lastResponseTiming?.receive(chunk, at: ProcessInfo.processInfo.systemUptime)
-                    accumulated += chunk
-                    counter += 1
-                    self.store.updateStreaming(text: accumulated, messageID: assistantMessage.id,
-                                               in: conversationID, persistNow: false)
-                    if counter % 40 == 0 { self.store.flush() }
+                    let now = ProcessInfo.processInfo.systemUptime
+                    self.lastResponseTiming?.receive(chunk, at: now)
+                    text.append(chunk, now: now)
+                    if now - lastSave >= Self.streamingSaveInterval {
+                        lastSave = now
+                        self.store.flush()
+                    }
                 }
                 try Task.checkCancellation()
-                self.lastResponseTiming?.outcome = accumulated.isEmpty ? "empty" : "completed"
-                if accumulated.isEmpty {
+                self.lastResponseTiming?.outcome = text.text.isEmpty ? "empty" : "completed"
+                if text.text.isEmpty {
                     self.discard(assistantMessage.id, restoring: previous, in: conversationID)
                     self.errorText = String(localized: "模型没有返回任何内容。可以换个模型名再试。")
                 } else {
-                    self.store.updateStreaming(text: accumulated, messageID: assistantMessage.id,
+                    self.store.updateStreaming(text: text.text, messageID: assistantMessage.id,
                                                in: conversationID, persistNow: true)
                 }
             } catch {
                 guard self.responseGeneration == generation else { return }
                 self.lastResponseTiming?.outcome = Task.isCancelled || error is CancellationError ? "cancelled" : "failed"
-                if accumulated.isEmpty {
-                    self.discard(assistantMessage.id, restoring: previous, in: conversationID)
-                } else {
-                    let incomplete = accumulated + "\n\n" + String(localized: "（回答未完成：生成过程已中断。）")
-                    self.store.updateStreaming(text: incomplete, messageID: assistantMessage.id,
-                                               in: conversationID, persistNow: true)
-                }
+                self.settleInterrupted(answer)
                 if error is CancellationError { self.errorText = nil }
                 else if let providerError = error as? ProviderError {
                     if case .cancelled = providerError { self.errorText = nil }
@@ -810,7 +861,7 @@ final class AssistantModel: ObservableObject {
             guard self.responseGeneration == generation else { return }
             self.lastResponseTiming?.finishedAt = ProcessInfo.processInfo.systemUptime
             self.isStreaming = false
-            self.answeringConversationID = nil
+            self.activeAnswer = nil
             self.streamTask = nil
         }
     }
@@ -821,7 +872,30 @@ final class AssistantModel: ObservableObject {
         if let previous { store.append(previous, to: conversationID) }
     }
 
+    /// 回答没能说完（被停掉、出错、应用要退出）：一个字都没出来就不留空壳，否则标上「未完成」。
+    private func settleInterrupted(_ answer: ActiveAnswer) {
+        answer.text.stop()
+        if answer.text.text.isEmpty {
+            discard(answer.messageID, restoring: answer.previous, in: answer.conversationID)
+        } else {
+            store.updateStreaming(text: Message.markedIncomplete(answer.text.text), messageID: answer.messageID,
+                                  in: answer.conversationID, persistNow: true)
+        }
+    }
+
+    /// 应用要退出了：流式任务自己的收尾已经跑不到，在这里同步做完再落盘。
+    func settleBeforeTermination() {
+        if let activeAnswer {
+            responseGeneration = UUID()
+            streamTask?.cancel()
+            settleInterrupted(activeAnswer)
+            self.activeAnswer = nil
+        }
+        store.flush()
+    }
+
     func cancelPendingVoiceQuestion() {
+        deferredSpeechDraft = nil
         guard let preparingSource, preparingSource != .manual, !isStreaming else { return }
         stopStreaming()
     }
@@ -836,6 +910,7 @@ final class AssistantModel: ObservableObject {
         isPreparingResponse = false
         lastResponseTiming?.finishedAt = ProcessInfo.processInfo.systemUptime
         lastResponseTiming?.outcome = "cancelled"
+        stageDeferredSpeechDraft()
     }
 
     func stopStreaming() {
@@ -885,7 +960,8 @@ final class AssistantModel: ObservableObject {
         isPreparingResponse = false
         isStreaming = false
         isCapturing = false
-        answeringConversationID = nil
+        activeAnswer = nil
+        deferredSpeechDraft = nil
         sendsAfterCapture = false
         packet = nil
         pendingText = nil

@@ -142,6 +142,11 @@ struct Message: Codable, Identifiable, Hashable {
         sentScreenshot = c.value(.sentScreenshot, or: false)
         mode = c.optional(ResponseMode.self, .mode)
     }
+
+    /// 没说完的回答留下来时带的标记：被停掉、出错，或者写盘时它还在生成。
+    static func markedIncomplete(_ text: String) -> String {
+        text + "\n\n" + String(localized: "（回答未完成：生成过程已中断。）")
+    }
 }
 
 struct Conversation: Codable, Identifiable, Hashable {

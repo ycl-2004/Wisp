@@ -196,19 +196,108 @@ final class ListeningTests: XCTestCase {
         }
     }
 
+    /// Points the shared model at an Ollama address nothing listens on, so a question can start
+    /// (and be stopped) without a real request. Call `restore` when done: it stops the question and
+    /// puts back everything this touched.
     @MainActor
-    func testSpeechDraftIsRefusedWhileAnAnswerIsStreaming() {
+    private func unreachableModel() -> (model: AssistantModel, restore: () -> Void) {
         let model = AssistantModel.shared
-        let previousInput = model.input
-        let wasStreaming = model.isStreaming
+        let settings = model.settings
+        let saved = (model.input, settings.providerKind, settings.ollamaBaseURL, settings.ollamaModel,
+                     settings.responseMode, settings.sendScreenshot, model.isCollapsed)
+        settings.providerKind = ProviderKind.ollama.rawValue
+        settings.ollamaBaseURL = "http://127.0.0.1:1/v1"
+        settings.ollamaModel = "test-model"
+        settings.responseMode = .quick
+        settings.sendScreenshot = false
+        return (model, {
+            model.stopStreaming()
+            model.input = saved.0
+            settings.providerKind = saved.1
+            settings.ollamaBaseURL = saved.2
+            settings.ollamaModel = saved.3
+            settings.responseMode = saved.4
+            settings.sendScreenshot = saved.5
+            model.setCollapsedSilently(saved.6)
+        })
+    }
+
+    /// Words spoken over an answer that is still being written wait in the input box. They used
+    /// to be refused, after the recording had already been thrown away.
+    @MainActor
+    func testSpeechSaidWhileAnAnswerIsStreamingWaitsInTheInputBox() {
+        let model = AssistantModel.shared
+        let saved = (model.input, model.isStreaming, model.isCollapsed)
         defer {
-            model.isStreaming = wasStreaming
-            model.input = previousInput
+            model.isStreaming = saved.1
+            model.input = saved.0
+            model.setCollapsedSilently(saved.2)
         }
         model.input = ""
         model.isStreaming = true
-        XCTAssertFalse(model.stageSpeechDraft("刚才问的问题"))
-        XCTAssertEqual(model.input, "")
+        XCTAssertTrue(model.submitSpeech("刚才问的问题"))
+        XCTAssertEqual(model.input, "刚才问的问题")
+        XCTAssertTrue(model.isSpeechDraft)
+    }
+
+    /// While a question is being prepared the input box is locked and is cleared the moment the
+    /// question goes out, so words spoken then are held and appear once preparation is over.
+    @MainActor
+    func testSpeechSaidWhileAQuestionIsBeingPreparedLandsInTheInputBoxAfterwards() {
+        let (model, restore) = unreachableModel()
+        defer { restore() }
+        model.input = ""
+        XCTAssertTrue(model.submitSpeech("第一句"))
+        XCTAssertTrue(model.isPreparingResponse)
+        XCTAssertTrue(model.stageSpeechDraft("第二句"))
+        XCTAssertEqual(model.input, "", "held while the input box is locked")
+        model.stopStreaming()
+        XCTAssertFalse(model.isPreparingResponse)
+        XCTAssertEqual(model.input, "第二句")
+    }
+
+    /// Stopping captions discards the unsaved caption conversation, so an answer being prepared or
+    /// generated for it must stop too: left running, it kept blocking new questions with nothing
+    /// on screen to show for it.
+    @MainActor
+    func testStoppingCaptionsStopsTheAnswerForTheCaptionConversation() throws {
+        let captions = LiveCaptions.shared
+        let store = ConversationStore.shared
+        let saved = (captions.asksThroughAPI, store.activeID)
+        let (model, restore) = unreachableModel()
+        defer {
+            captions.stop()
+            restore()
+            captions.asksThroughAPI = saved.0
+            if let active = saved.1 { store.select(active) }
+        }
+        captions.asksThroughAPI = false
+        model.runAutomaticCaptionCommand(QuickCommand.captionDefaults[0], words: "对方刚问了一个问题？")
+        let caption = try XCTUnwrap(store.conversations.first { store.isEphemeral($0.id) })
+        XCTAssertEqual(store.activeID, caption.id)
+        XCTAssertTrue(model.isPreparingResponse)
+
+        captions.stop()
+
+        XCTAssertFalse(model.isPreparingResponse)
+        XCTAssertFalse(model.isStreaming)
+        XCTAssertFalse(store.conversations.contains { $0.id == caption.id })
+    }
+
+    /// Sleep, screens off, another account taking the display, and a screen lock all mean the user
+    /// left. The lock only exists as a distributed notification.
+    @MainActor
+    func testAwayObserverFiresForSleepScreensOffSessionSwitchAndLock() {
+        let workspace = NotificationCenter(), distributed = NotificationCenter()
+        var fired = 0
+        let observer = AwayObserver(workspace: workspace, distributed: distributed) { fired += 1 }
+        for name in AwayObserver.workspaceNames { workspace.post(name: name, object: nil) }
+        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        XCTAssertEqual(fired, 3)
+        distributed.post(name: AwayObserver.screenLocked, object: nil)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        XCTAssertEqual(fired, 4)
+        withExtendedLifetime(observer) {}
     }
 
     // MARK: - 字幕
@@ -229,27 +318,13 @@ final class ListeningTests: XCTestCase {
     func testDisablingVoiceCancelsMicrophoneStartupAndQueuedSpeech() async {
         let captions = LiveCaptions.shared
         let microphone = PushToTalk.shared
-        let model = AssistantModel.shared
-        let settings = model.settings
-        let saved = (captions.isEnabled, model.input, settings.providerKind, settings.ollamaBaseURL,
-                     settings.ollamaModel, settings.responseMode, settings.sendScreenshot, model.isCollapsed)
+        let wasEnabled = captions.isEnabled
+        let (model, restore) = unreachableModel()
         defer {
             PanelController.shared.hide()
-            model.stopStreaming()
-            captions.isEnabled = saved.0
-            model.input = saved.1
-            settings.providerKind = saved.2
-            settings.ollamaBaseURL = saved.3
-            settings.ollamaModel = saved.4
-            settings.responseMode = saved.5
-            settings.sendScreenshot = saved.6
-            model.setCollapsedSilently(saved.7)
+            restore()
+            captions.isEnabled = wasEnabled
         }
-        settings.providerKind = ProviderKind.ollama.rawValue
-        settings.ollamaBaseURL = "http://127.0.0.1:1/v1"
-        settings.ollamaModel = "test-model"
-        settings.responseMode = .quick
-        settings.sendScreenshot = false
         model.input = "Keep this typed draft"
         let messageCount = model.store.conversations.reduce(0) { $0 + $1.messages.count }
 
@@ -322,7 +397,7 @@ final class ListeningTests: XCTestCase {
             ("listening", CaptionBar(state: .running, text: "", lastChange: Date())),
             ("words", CaptionBar(state: .running, text: long, lastChange: Date())),
             ("quiet", CaptionBar(state: .running, text: long, lastChange: Date().addingTimeInterval(-30))),
-            ("message", CaptionBar(state: .idle, text: "", message: "电脑进入睡眠或锁定，字幕已停止。")),
+            ("message", CaptionBar(state: .idle, text: "", message: "电脑睡眠、锁定或屏幕关闭，字幕已停止。")),
             ("permission", CaptionBar(state: .idle, text: "",
                                       message: "字幕要用「屏幕与系统音频录制」权限才能听电脑的声音。请在系统设置中打开 Wisp，再开字幕。",
                                       openSettings: {})),

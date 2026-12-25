@@ -49,10 +49,11 @@ final class ConversationStore: ObservableObject {
 
     /// 读到了更新版本的文件时置位。置位期间一律不写盘，否则会把用户的数据覆盖掉。
     private var persistenceBlocked = false
-    /// 正在流式生成的对话（#45）：由 updateStreaming 维护 — 非最终更新
+    /// 正在流式生成的那条回答（#45）：appendStreaming 和 updateStreaming 的非最终更新
     /// 置位，persistNow 的最终更新、占位消息被移除、或对话被删时清掉。
     /// 只存在于内存里；进程重启后本来也没有流在跑。
-    private var streamingConversationID: UUID?
+    private var streaming: (conversationID: UUID, messageID: UUID)?
+    private var streamingConversationID: UUID? { streaming?.conversationID }
     /// 只在内存里的对话：字幕提问里有对方的原话，不写盘，也不占对话上限。
     private var ephemeralIDs: Set<UUID> = []
 
@@ -116,7 +117,7 @@ final class ConversationStore: ObservableObject {
 
         // 模型层是容错解码的：个别消息坏掉只会丢那一条，不会带走整个文件。
         if let file = try? decoder.decode(ConversationFile.self, from: data) {
-            conversations = Self.deduplicated(file.conversations)
+            conversations = Self.deduplicated(file.conversations).map(Self.droppingEmptyAnswer)
             return
         }
 
@@ -144,6 +145,17 @@ final class ConversationStore: ObservableObject {
             copy.messages = conversation.messages.filter { seenMessages.insert($0.id).inserted }
             return copy
         }
+    }
+
+    /// 末尾那条空回答是生成到一半没了进程留下的占位：没有流在跑，它只会永远显示「正在思考」。
+    /// 现在占位不再写盘（见 `persist`），这里收拾的是以前的版本写下的文件。
+    private static func droppingEmptyAnswer(_ conversation: Conversation) -> Conversation {
+        guard let last = conversation.messages.last, last.role == .assistant, last.text.isEmpty else {
+            return conversation
+        }
+        var copy = conversation
+        copy.messages.removeLast()
+        return copy
     }
 
     /// 把损坏文件改名备份。备份名只有秒级精度，同一秒内第二次损坏会撞上
@@ -190,7 +202,7 @@ final class ConversationStore: ObservableObject {
         // 文件比本版本新时只读不写，宁可这次改动不落盘，也不能覆盖用户的数据。
         guard !persistenceBlocked else { return }
 
-        let file = ConversationFile(conversations: conversations.filter { !ephemeralIDs.contains($0.id) })
+        let file = ConversationFile(conversations: savedConversations())
         guard let data = try? encoder.encode(file) else { return noteSaveFailure() }
         let tmp = fileURL.appendingPathExtension("tmp")
         // Do not fall back to writing private content if directory protection fails.
@@ -208,6 +220,22 @@ final class ConversationStore: ObservableObject {
             try? FileManager.default.removeItem(at: tmp)
         }
         if saveIssue != nil { saveIssue = nil }
+    }
+
+    /// 要写盘的那一份：不含只在内存里的对话；还在生成的那条回答，空着就不写，有字就带上
+    /// 「未完成」标记。生成途中任何一次写盘之后进程没了（退出、崩溃、断电），重启看到的
+    /// 都不会是一个永远在思考的空壳，或一段看着像答完了的半截话。
+    private func savedConversations() -> [Conversation] {
+        var saved = conversations.filter { !ephemeralIDs.contains($0.id) }
+        guard let streaming,
+              let ci = saved.firstIndex(where: { $0.id == streaming.conversationID }),
+              let mi = saved[ci].messages.firstIndex(where: { $0.id == streaming.messageID }) else { return saved }
+        if saved[ci].messages[mi].text.isEmpty {
+            saved[ci].messages.remove(at: mi)
+        } else {
+            saved[ci].messages[mi].text = Message.markedIncomplete(saved[ci].messages[mi].text)
+        }
+        return saved
     }
 
     /// 写盘失败的唯一出口：记下来让界面提示，只在状态变化时赋值，
@@ -245,7 +273,7 @@ final class ConversationStore: ObservableObject {
         }
         guard let backup = movedTo else { return nil }
         persistenceBlocked = false
-        streamingConversationID = nil
+        streaming = nil
         loadIssue = nil
         saveIssue = nil
         conversations = []
@@ -354,7 +382,7 @@ final class ConversationStore: ObservableObject {
     func discardEphemeral() {
         guard !ephemeralIDs.isEmpty else { return }
         conversations.removeAll { ephemeralIDs.contains($0.id) }
-        if let streamingConversationID, ephemeralIDs.contains(streamingConversationID) { self.streamingConversationID = nil }
+        if let streamingConversationID, ephemeralIDs.contains(streamingConversationID) { streaming = nil }
         if let activeID, ephemeralIDs.contains(activeID) { self.activeID = conversations.first?.id }
         ephemeralIDs.removeAll()
     }
@@ -379,6 +407,13 @@ final class ConversationStore: ObservableObject {
         persist()
     }
 
+    /// 追加一条还没开始出字的回答。它从这一刻起算「生成中」，占位本身不会写盘。
+    func appendStreaming(_ message: Message, to id: UUID) {
+        guard conversations.contains(where: { $0.id == id }) else { return }
+        streaming = (id, message.id)
+        append(message, to: id)
+    }
+
     /// 流式回答过程中就地更新最后一条 assistant 消息。不每次都写盘。
     func updateStreaming(text: String, messageID: UUID, in id: UUID, persistNow: Bool = false) {
         guard let ci = conversations.firstIndex(where: { $0.id == id }),
@@ -387,9 +422,9 @@ final class ConversationStore: ObservableObject {
         conversations[ci].updatedAt = Date()
         // persistNow 的那次更新是收尾（完成或中断标记），其余都是生成中（#45）。
         if persistNow {
-            if streamingConversationID == id { streamingConversationID = nil }
+            if streamingConversationID == id { streaming = nil }
         } else {
-            streamingConversationID = id
+            streaming = (id, messageID)
         }
         if persistNow { persist() }
     }
@@ -406,14 +441,14 @@ final class ConversationStore: ObservableObject {
     func removeMessage(_ messageID: UUID, from id: UUID) {
         guard let ci = conversations.firstIndex(where: { $0.id == id }) else { return }
         conversations[ci].messages.removeAll { $0.id == messageID }
-        if streamingConversationID == id { streamingConversationID = nil }
+        if streamingConversationID == id { streaming = nil }
         persist()
     }
 
     func delete(_ id: UUID) {
         conversations.removeAll { $0.id == id }
         ephemeralIDs.remove(id)
-        if streamingConversationID == id { streamingConversationID = nil }
+        if streamingConversationID == id { streaming = nil }
         if activeID == id {
             activeID = conversations.first(where: { !ephemeralIDs.contains($0.id) })?.id ?? conversations.first?.id
             if let activeID, !ephemeralIDs.contains(activeID) {
@@ -428,7 +463,7 @@ final class ConversationStore: ObservableObject {
     /// Call after the factory reset has removed the store from disk.
     func resetAfterDataWipe() {
         persistenceBlocked = false
-        streamingConversationID = nil
+        streaming = nil
         loadIssue = nil
         saveIssue = nil
         conversations.removeAll()

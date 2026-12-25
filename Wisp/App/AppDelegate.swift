@@ -257,7 +257,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             PresentationDisplay.shared.stop()
             PushToTalk.shared.cancel()
             LiveCaptions.shared.terminate()
-            ConversationStore.shared.flush()
+            AssistantModel.shared.settleBeforeTermination()
         }
     }
 

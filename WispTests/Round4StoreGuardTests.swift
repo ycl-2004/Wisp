@@ -138,7 +138,7 @@ final class Round4StoreGuardTests: XCTestCase {
         let now = Date()
         let placeholder = Message(role: .assistant, text: "")
         let a = Conversation(title: "A", createdAt: now.addingTimeInterval(-7_200),
-                             updatedAt: now.addingTimeInterval(-7_200), messages: [placeholder])
+                             updatedAt: now.addingTimeInterval(-7_200))
         let b = Conversation(title: "B", createdAt: now, updatedAt: now.addingTimeInterval(3_600))
         let c = Conversation(title: "C", createdAt: now, updatedAt: now.addingTimeInterval(7_200))
         let encoder = JSONEncoder()
@@ -147,6 +147,12 @@ final class Round4StoreGuardTests: XCTestCase {
         try withStore(prewritten: data) { store, _, settings in
             settings.maxConversations = 3
             XCTAssertEqual(store.evictionCandidates.first?.id, a.id, "sanity: A is the time-oldest")
+
+            // The placeholder is appended here, not read from the file: a file ending in an
+            // empty answer is a leftover that loading drops (StreamingAnswerTests).
+            store.appendStreaming(placeholder, to: a.id)
+            XCTAssertEqual(store.evictionCandidates.first?.id, b.id,
+                           "exempt from the moment the answer starts, before its first chunk")
 
             store.updateStreaming(text: "partial", messageID: placeholder.id, in: a.id, persistNow: false)
             XCTAssertEqual(store.evictionCandidates.first?.id, b.id,

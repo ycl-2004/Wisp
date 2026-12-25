@@ -134,9 +134,8 @@ struct ChatView: View {
                 LazyVStack(alignment: .leading, spacing: 14) {
                     if let conversation = store.active, !conversation.messages.isEmpty {
                         let messages = conversation.messages
-                        ForEach(Array(messages.enumerated()), id: \.element.id) { index, message in
-                            let isLast = (index == messages.count - 1)
-                            MessageRow(message: message, isLast: isLast).id(message.id)
+                        ForEach(messages) { message in
+                            MessageRow(message: message).id(message.id)
                         }
                     } else {
                         ChatEmptyStateView()
@@ -475,7 +474,6 @@ private struct SuggestionChip: View {
 
 private struct MessageRow: View {
     let message: Message
-    var isLast: Bool = false
     @EnvironmentObject var model: AssistantModel
     @State private var showsContext = false
     @State private var copied = false
@@ -521,7 +519,7 @@ private struct MessageRow: View {
             header
             contextPanel
 
-            if message.text.isEmpty && message.role == .assistant {
+            if message.text.isEmpty && model.isGenerating(message.id) {
                 HStack(spacing: 7) {
                     PulsingDots()
                     Text("正在思考…")
@@ -530,7 +528,7 @@ private struct MessageRow: View {
                 }
                 .padding(.vertical, 4)
             } else {
-                MarkdownText(raw: message.text, showsCaret: isLast && model.isStreaming)
+                MarkdownText(raw: message.text, showsCaret: model.isGenerating(message.id))
                     .textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)

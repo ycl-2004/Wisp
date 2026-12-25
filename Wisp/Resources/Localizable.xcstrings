@@ -1010,18 +1010,18 @@
         }
       }
     },
-    "电脑进入睡眠或锁定，字幕已停止。": {
+    "电脑睡眠、锁定或屏幕关闭，字幕已停止。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The Mac slept or locked. Captions stopped."
+            "value": "The Mac slept, locked or turned its screen off. Captions stopped."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "电脑进入睡眠或锁定，字幕已停止。"
+            "value": "电脑睡眠、锁定或屏幕关闭，字幕已停止。"
           }
         }
       }
@@ -7356,16 +7356,6 @@
         }
       }
     },
-    "请等待回答结束，或缩短输入框文字后重试。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wait for the answer to finish, or shorten your draft and retry."
-          }
-        }
-      }
-    },
     "受限": {
       "localizations": {
         "en": {
@@ -9782,6 +9772,70 @@
           "stringUnit": {
             "state": "translated",
             "value": "连接 Soniox 超时，请检查网络后重试。"
+          }
+        }
+      }
+    },
+    "麦克风还没准备好就松开了，没有录到。看到「正在听你的问题」再说。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Released before the microphone was ready, so nothing was recorded. Speak once you see “Listening to your question”."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "麦克风还没准备好就松开了，没有录到。看到「正在听你的问题」再说。"
+          }
+        }
+      }
+    },
+    "输入框里的文字太长，这段话放不进去。缩短后再按住说一次。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The input box is too full for what you said. Shorten it, then hold and speak again."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "输入框里的文字太长，这段话放不进去。缩短后再按住说一次。"
+          }
+        }
+      }
+    },
+    "%@这段话已放进输入框，确认后按回车发送。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ What you said is in the input box. Check it, then press Return to send."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@这段话已放进输入框，确认后按回车发送。"
+          }
+        }
+      }
+    },
+    "上一条还在回答，这段话已放进输入框。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The last answer is still being written, so what you said is in the input box."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上一条还在回答，这段话已放进输入框。"
           }
         }
       }

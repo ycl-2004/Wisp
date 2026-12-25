@@ -69,16 +69,12 @@ final class LiveCaptions: ObservableObject {
     private var capture: ListeningCapture?
     private var startTask: Task<Void, Never>?
     private var generation = UUID()
-    private var observers: [NSObjectProtocol] = []
+    private var awayObserver: AwayObserver?
 
     private init() {
-        for name in [NSWorkspace.willSleepNotification, NSWorkspace.sessionDidResignActiveNotification] {
-            observers.append(NSWorkspace.shared.notificationCenter.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-                Task { @MainActor in
-                    guard let self, self.isActive else { return }
-                    self.stop(reason: String(localized: "电脑进入睡眠或锁定，字幕已停止。"))
-                }
-            })
+        awayObserver = AwayObserver { [weak self] in
+            guard let self, self.isActive else { return }
+            self.stop(reason: String(localized: "电脑睡眠、锁定或屏幕关闭，字幕已停止。"))
         }
     }
 
@@ -111,7 +107,8 @@ final class LiveCaptions: ObservableObject {
         buffer = CaptionBuffer()
         lastChange = nil
         PanelController.shared.rowsChanged()
-        startTask = Task {
+        startTask = Task { [weak self] in
+            guard let self else { return }
             do {
                 let capture = try await ListeningSession.make(engine: engine, locale: locale,
                     onUpdate: { [weak self] update in
@@ -126,12 +123,12 @@ final class LiveCaptions: ObservableObject {
                 self.capture = capture
                 try await capture.startSystemAudio()
                 guard self.generation == generation else { return }
-                state = .running
+                self.state = .running
             } catch {
                 guard self.generation == generation else { return }
-                stop(reason: error is CancellationError ? nil : error.localizedDescription)
+                self.stop(reason: error is CancellationError ? nil : error.localizedDescription)
             }
-            if self.generation == generation { startTask = nil }
+            if self.generation == generation { self.startTask = nil }
         }
     }
 
@@ -179,7 +176,8 @@ final class LiveCaptions: ObservableObject {
     }
 
     /// Stops at once: nothing is saved, so there are no trailing words to wait for. The words and the
-    /// caption conversation are discarded. A `reason` stays on the bar until it is dismissed.
+    /// caption conversation are discarded, along with an answer still being generated for it.
+    /// A `reason` stays on the bar until it is dismissed.
     func stop(reason: String? = nil) {
         generation = UUID()
         startTask?.cancel()
@@ -192,6 +190,7 @@ final class LiveCaptions: ObservableObject {
         lastAutoAnswer = nil
         buffer = CaptionBuffer()
         lastChange = nil
+        AssistantModel.shared.abandonEphemeralAnswer()
         ConversationStore.shared.discardEphemeral()
         message = reason
         needsScreenPermission = false

@@ -40,6 +40,8 @@ FILES=(
   # Support
   Support/AppSettings.swift
   Support/OnboardingReadiness.swift
+  # UI (Foundation-only subset)
+  UI/StreamCoalescer.swift
 )
 
 # Start clean: a copy of a file renamed or removed upstream would otherwise linger and still compile.
@@ -85,6 +87,7 @@ TEST_FILES=(
   Round6RealServerTests.swift
   SSEFuzzTests.swift
   StreamGuardTests.swift
+  StreamingAnswerTests.swift
   TruncationCharacterizationTests.swift
 )
 

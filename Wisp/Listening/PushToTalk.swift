@@ -30,16 +30,12 @@ final class PushToTalk: ObservableObject {
     private var startTask: Task<Void, Never>?
     private var limitTimer: Timer?
     private var generation = UUID()
-    private var observers: [NSObjectProtocol] = []
+    private var awayObserver: AwayObserver?
 
     private init() {
-        for name in [NSWorkspace.willSleepNotification, NSWorkspace.sessionDidResignActiveNotification] {
-            observers.append(NSWorkspace.shared.notificationCenter.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-                Task { @MainActor in
-                    guard let self, self.isActive else { return }
-                    self.cancel()
-                }
-            })
+        awayObserver = AwayObserver { [weak self] in
+            guard let self, self.isActive else { return }
+            self.cancel()
         }
     }
 
@@ -61,7 +57,8 @@ final class PushToTalk: ObservableObject {
         if !PanelController.shared.isVisible { PanelController.shared.show() }
         PanelController.shared.refreshIdleTimer()
         let engine = captions.engine, locale = captions.locale
-        startTask = Task {
+        startTask = Task { [weak self] in
+            guard let self else { return }
             do {
                 try Task.checkCancellation()
                 try await Self.requireMicrophone()
@@ -75,12 +72,12 @@ final class PushToTalk: ObservableObject {
                 guard self.generation == generation else { return capture.terminate() }
                 self.capture = capture
                 try capture.startMicrophone()
-                state = .listening
-                limitTimer = Timer.scheduledTimer(withTimeInterval: Self.maximumHold, repeats: false) { [weak self] _ in
+                self.state = .listening
+                self.limitTimer = Timer.scheduledTimer(withTimeInterval: Self.maximumHold, repeats: false) { [weak self] _ in
                     Task { @MainActor in self?.finish(sending: false, generation: generation) }
                 }
             } catch {
-                fail(error.localizedDescription, generation: generation)
+                self.fail(error.localizedDescription, generation: generation)
             }
         }
     }
@@ -90,8 +87,13 @@ final class PushToTalk: ObservableObject {
         case .idle, .finishing:
             return
         case .preparing:
-            // Released before the microphone was even open: nothing was heard.
+            // Released before the microphone was even open: nothing was heard. A real hold (not a
+            // slip of the finger) gets told so, or the words spoken into it vanish without a trace.
+            let held = Date().timeIntervalSince(startedAt ?? .distantPast)
             cancel()
+            if held >= Self.minimumHold {
+                error = String(localized: "麦克风还没准备好就松开了，没有录到。看到「正在听你的问题」再说。")
+            }
         case .listening:
             let held = Date().timeIntervalSince(startedAt ?? .distantPast)
             if held < Self.minimumHold { cancel() } else { finish(sending: true, generation: generation) }
@@ -140,13 +142,20 @@ final class PushToTalk: ObservableObject {
                 return
             }
             let assistant = AssistantModel.shared
-            let accepted = sending ? assistant.submitSpeech(text) : assistant.stageSpeechDraft(text)
+            // A sentence whose ending was not recognized, or one spoken over an answer still being
+            // generated, waits in the input box instead of going out (or being thrown away).
+            let sendsNow = sending && issue == nil && !assistant.isAnswering
+            let accepted = sendsNow ? assistant.submitSpeech(text) : assistant.stageSpeechDraft(text)
             guard accepted else {
-                error = String(localized: "请等待回答结束，或缩短输入框文字后重试。")
+                error = String(localized: "输入框里的文字太长，这段话放不进去。缩短后再按住说一次。")
                 return
             }
             if !sending {
                 error = String(localized: "按住说话最长 60 秒，这段话已放进输入框。")
+            } else if let issue {
+                error = String(localized: "\(issue)这段话已放进输入框，确认后按回车发送。")
+            } else if !sendsNow {
+                error = String(localized: "上一条还在回答，这段话已放进输入框。")
             }
         }
     }
