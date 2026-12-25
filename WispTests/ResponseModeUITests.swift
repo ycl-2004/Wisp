@@ -185,6 +185,16 @@ extension ResponseModeTests {
         XCTAssertEqual(empty.effectiveTitle(for: .deep), String(localized: "Agy 默认"))
     }
 
+    /// Views under test ask for the AGY model list. Launching the installed `agy` from the test host
+    /// makes macOS ask for folder access in Wisp's name.
+    @MainActor
+    func testTheTestHostDoesNotLaunchTheInstalledAgy() {
+        let state = ModelMenuState()
+        state.refreshAgy()
+        XCTAssertFalse(state.isScanningAgy)
+        XCTAssertEqual(state.agyPresets, AgyCLIProvider.fallbackModels)
+    }
+
     @MainActor
     func testModelSettingsPageRenders() throws {
         let defaults = UserDefaults.standard

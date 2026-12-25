@@ -99,8 +99,13 @@ struct OnboardingView: View {
                     .foregroundStyle(.secondary)
             }
             Spacer(minLength: 0)
-            KeyboardShortcuts.Recorder("", name: .toggleAssistant)
-                .rejectingKeysWispUses(except: .toggleAssistant)
+            if SummonShortcut.usesEnhanced, let label = SummonShortcut.label {
+                // 用着增强快捷键时，这里录的标准组合键不会生效：只显示现在用的那个。
+                Text(label).font(.system(size: 13, weight: .medium))
+            } else {
+                KeyboardShortcuts.Recorder("", name: .toggleAssistant)
+                    .rejectingKeysWispUses(except: .toggleAssistant)
+            }
         }
         .padding(.horizontal, 20)
         .padding(.vertical, 12)

@@ -45,7 +45,8 @@ enum Permissions {
 ///
 /// 测试宿主的签名和装在「应用程序」里的 Wisp 不同，系统把它当成另一个 App：录屏要重新授权，
 /// 读正式版存进钥匙串的条目也要再问一次。任何一个授权框都会让整轮测试停下来等人点，
-/// 所以测试宿主不弹录屏授权框，钥匙串也用自己的一份。
+/// 所以测试宿主不弹录屏授权框，钥匙串也用自己的一份；也不启动装在本机的 agy 去扫模型：
+/// agy 读文件算在启动它的 App 头上，会弹文件夹授权框，还会把正式版已有的那条授权换成测试宿主的。
 enum TestHost {
     static let isActive = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
 }

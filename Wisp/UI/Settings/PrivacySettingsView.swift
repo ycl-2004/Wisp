@@ -59,6 +59,8 @@ struct PrivacySettingsView: View {
     }
 
     /// Keep the Info button independent so it cannot become the switch's accessible name.
+    /// A switch with a hidden label and its own accessibility label loses its press action, so
+    /// VoiceOver and Voice Control could read it but not flip it; the action is given back here.
     private func privacyToggle(_ title: LocalizedStringKey, isOn: Binding<Bool>, info: String) -> some View {
         HStack(spacing: 5) {
             Text(title).accessibilityHidden(true)
@@ -68,6 +70,7 @@ struct PrivacySettingsView: View {
                 .toggleStyle(.switch)
                 .labelsHidden()
                 .accessibilityLabel(Text(title))
+                .accessibilityAction { isOn.wrappedValue.toggle() }
         }
     }
 }

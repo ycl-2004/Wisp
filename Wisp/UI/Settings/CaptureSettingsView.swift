@@ -83,6 +83,8 @@ struct CaptureSettingsView: View {
         var profile: ChromeProfileInspector.Profile
     }
     @State private var browserProfiles: [ProfileEntry] = []
+    /// 装着、但系统不让 Wisp 读配置的浏览器。
+    @State private var blockedBrowsers: [String] = []
 
     var body: some View {
         Form {
@@ -102,9 +104,16 @@ struct CaptureSettingsView: View {
             }
 
             Section {
-                if browserProfiles.isEmpty {
-                    Text("没有检测到已安装的 Chromium 系浏览器配置文件。")
+                if !blockedBrowsers.isEmpty {
+                    Text("macOS 没有让 Wisp 读取 \(ListFormatter.localizedString(byJoining: blockedBrowsers)) 的配置，这里列不出各配置文件的开关状态。开关没开时，提问后的采集详情里会说明。")
                         .font(.system(size: 11)).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if browserProfiles.isEmpty {
+                    if blockedBrowsers.isEmpty {
+                        Text("没有检测到已安装的 Chromium 系浏览器配置文件。")
+                            .font(.system(size: 11)).foregroundStyle(.secondary)
+                    }
                 } else {
                     ForEach(browserProfiles, id: \.key) { entry in
                         HStack {
@@ -213,10 +222,12 @@ struct CaptureSettingsView: View {
 
     private func reloadProfiles() {
         var entries: [ProfileEntry] = []
+        var blocked: [String] = []
         for (bundleID, family) in BrowserTextExtractor.supported
         where family == .chromium && ChromeProfileInspector.supportsInspection(bundleID: bundleID) {
             let name = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID)?
                 .deletingPathExtension().lastPathComponent ?? bundleID
+            if ChromeProfileInspector.isBlocked(bundleID: bundleID) { blocked.append(name) }
             for profile in ChromeProfileInspector.statusSummary(bundleID: bundleID) {
                 entries.append(ProfileEntry(key: "\(bundleID)/\(profile.directoryName)",
                                             browserName: name,
@@ -224,6 +235,7 @@ struct CaptureSettingsView: View {
             }
         }
         browserProfiles = entries.sorted { $0.key < $1.key }
+        blockedBrowsers = blocked.sorted()
     }
 
     private func displayName(for bundleID: String) -> String {

@@ -69,6 +69,9 @@ final class PanelController: NSObject, NSWindowDelegate {
         if let front = NSWorkspace.shared.frontmostApplication,
            front.bundleIdentifier != Bundle.main.bundleIdentifier {
             model.targetApp = front
+        } else if !isVisible, let behind = ContextCapture.topmostOtherApp() {
+            // 再次打开 Wisp 唤起面板时前台已经是它自己：目标是它后面最靠前的那个应用。
+            model.targetApp = behind
         }
         let panel = ensurePanel()
         var excluded = [CGWindowID(panel.windowNumber)]

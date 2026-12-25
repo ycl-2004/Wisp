@@ -40,6 +40,35 @@ enum ContextCapture {
         return nil
     }
 
+    /// Wisp 自己在最前面时，屏幕上最靠前的那个别的应用。
+    ///
+    /// 从访达、启动台、聚焦再次打开 Wisp 时，系统先把 Wisp 切到前台才通知它，这时问「前台应用」
+    /// 只会问到自己；用户原本在看的，是窗口列表里排在最前的那个别人的窗口。
+    static func topmostOtherApp() -> NSRunningApplication? {
+        guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements],
+                                                    kCGNullWindowID) as? [[String: Any]] else { return nil }
+        let owner = topmostOwner(in: list, excluding: ProcessInfo.processInfo.processIdentifier) { pid in
+            NSRunningApplication(processIdentifier: pid)?.activationPolicy == .regular
+        }
+        return owner.flatMap { NSRunningApplication(processIdentifier: $0) }
+    }
+
+    /// `windows` 从前到后排。只认普通层级、看得见、不是零碎小窗的窗口，并且属于有程序坞图标的应用：
+    /// 菜单栏工具和桌面小组件也有普通层级的窗口，它们不是用户在看的东西。
+    static func topmostOwner(in windows: [[String: Any]], excluding own: pid_t,
+                             isRegularApp: (pid_t) -> Bool) -> pid_t? {
+        for window in windows {
+            guard (window[kCGWindowLayer as String] as? Int) == 0,
+                  let pid = window[kCGWindowOwnerPID as String] as? pid_t, pid != own,
+                  (window[kCGWindowAlpha as String] as? Double ?? 1) > 0,
+                  let bounds = window[kCGWindowBounds as String] as? [String: Any],
+                  (bounds["Width"] as? Double ?? 0) >= 100, (bounds["Height"] as? Double ?? 0) >= 100,
+                  isRegularApp(pid) else { continue }
+            return pid
+        }
+        return nil
+    }
+
     /// 轻量跟随：只问「这是哪个窗口、哪个网址」。
     ///
     /// 不截图，也不注入读正文的脚本——只用浏览器那条不需要 JS 开关的

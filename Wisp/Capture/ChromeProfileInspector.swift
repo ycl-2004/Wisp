@@ -27,13 +27,34 @@ enum ChromeProfileInspector {
         userDataPaths[bundleID] != nil
     }
 
-    /// 读取该浏览器所有在用的配置文件及其开关状态。读不到就返回空数组。
-    static func profiles(bundleID: String) -> [Profile] {
-        guard let relative = userDataPaths[bundleID] else { return [] }
-        let base = FileManager.default
+    private static func userDataDirectory(_ bundleID: String) -> URL? {
+        guard let relative = userDataPaths[bundleID] else { return nil }
+        return FileManager.default
             .urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent(relative, isDirectory: true)
-        guard FileManager.default.fileExists(atPath: base.path) else { return [] }
+    }
+
+    /// 系统不让读这个浏览器存的东西：较新的 macOS 不允许一个 App 读另一个 App 的数据，也不弹框问。
+    /// 这时 `profiles` 是空的，原因却不是没装或没用过。
+    static func isBlocked(bundleID: String) -> Bool {
+        userDataDirectory(bundleID).map(isBlocked(userData:)) ?? false
+    }
+
+    static func isBlocked(userData base: URL) -> Bool {
+        do {
+            _ = try Data(contentsOf: base.appendingPathComponent("Local State"), options: .mappedIfSafe)
+            return false
+        } catch let error as CocoaError {
+            return error.code == .fileReadNoPermission
+        } catch {
+            return false
+        }
+    }
+
+    /// 读取该浏览器所有在用的配置文件及其开关状态。读不到就返回空数组。
+    static func profiles(bundleID: String) -> [Profile] {
+        guard let base = userDataDirectory(bundleID),
+              FileManager.default.fileExists(atPath: base.path) else { return [] }
 
         // Local State 的 info_cache 列出真正在用的配置文件，避免报出早已废弃的残留目录。
         var directories: [String] = []

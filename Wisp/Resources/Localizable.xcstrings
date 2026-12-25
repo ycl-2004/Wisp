@@ -10195,6 +10195,22 @@
           }
         }
       }
+    },
+    "macOS 没有让 Wisp 读取 %@ 的配置，这里列不出各配置文件的开关状态。开关没开时，提问后的采集详情里会说明。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS did not let Wisp read %@'s settings, so the per-profile switches cannot be listed here. If the switch is off, the capture details say so after you ask."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS 没有让 Wisp 读取 %@ 的配置，这里列不出各配置文件的开关状态。开关没开时，提问后的采集详情里会说明。"
+          }
+        }
+      }
     }
   }
 }

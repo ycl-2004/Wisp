@@ -297,7 +297,8 @@ final class ModelMenuState: ObservableObject {
     var agyPresets: [ModelCatalog.Preset] { agyModels.isEmpty ? AgyCLIProvider.fallbackModels : agyModels }
 
     func refreshAgy() {
-        guard !isScanningAgy else { return }
+        // 测试宿主不启动装在本机的 agy：见 `TestHost`。
+        guard !TestHost.isActive, !isScanningAgy else { return }
         let configuredPath = AppSettings.shared.agyPath.trimmingCharacters(in: .whitespacesAndNewlines)
         let currentGen = generation
         lastAgyPath = configuredPath
