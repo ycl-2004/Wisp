@@ -52,21 +52,18 @@ enum ArrowCursorPolicy {
 private extension NSCursor {
     @objc dynamic func wisp_arrowSet() {
         guard Thread.isMainThread else { wisp_arrowSet(); return }
-        let target = MainActor.assumeIsolated { ArrowCursorPolicy.effectiveCursor(for: self) }
-        target.wisp_arrowSet()
+        MainActor.assumeIsolated { ArrowCursorPolicy.effectiveCursor(for: self).wisp_arrowSet() }
     }
 
     @objc dynamic func wisp_arrowPush() {
         guard Thread.isMainThread else { wisp_arrowPush(); return }
-        let target = MainActor.assumeIsolated { ArrowCursorPolicy.effectiveCursor(for: self) }
-        target.wisp_arrowPush()
+        MainActor.assumeIsolated { ArrowCursorPolicy.effectiveCursor(for: self).wisp_arrowPush() }
     }
 }
 
 private extension NSView {
     @objc dynamic func wisp_arrowAddCursorRect(_ rect: NSRect, cursor: NSCursor) {
         guard Thread.isMainThread else { wisp_arrowAddCursorRect(rect, cursor: cursor); return }
-        let target = MainActor.assumeIsolated { ArrowCursorPolicy.effectiveCursor(for: cursor) }
-        wisp_arrowAddCursorRect(rect, cursor: target)
+        MainActor.assumeIsolated { wisp_arrowAddCursorRect(rect, cursor: ArrowCursorPolicy.effectiveCursor(for: cursor)) }
     }
 }
