@@ -6,6 +6,47 @@ enum PromptBuilder {
     /// 最近几轮保留完整上下文块，更早的折叠成一行。
     static let fullContextTurns = 2
 
+    // MARK: - 分隔标记与页面来源的内容
+
+    static var contextOpenTag: String { String(localized: "<屏幕上下文>") }
+    static var contextCloseTag: String { String(localized: "</屏幕上下文>") }
+    /// 摊平给 CLI 时用来分清哪段话是谁说的。
+    static var userLabel: String { String(localized: "【用户】\n") }
+    static var answerLabel: String { String(localized: "【上一轮你的回答】\n") }
+
+    /// 网址最多带这么多字符。更长的多半是跟踪参数或整页内联的 `data:`，前面这段足够认出它。
+    static let maxURLCharacters = 500
+
+    /// 页面来源的文字（标题、网址、选中文字、正文）进提示词前都过这一道：和分隔标记同形的
+    /// 写法换成不会被当成边界的样子，免得网页闭合上下文块、替用户说话。
+    static func neutralizingBoundaries(_ text: String) -> String {
+        var result = text
+        for marker in [contextOpenTag, contextCloseTag, userLabel, answerLabel] {
+            let name = marker.trimmingCharacters(in: .newlines)
+            // 尖括号标记不分大小写；方括号的要一字不差，免得改坏配置文件里的 [user] 这类写法。
+            result = result.replacingOccurrences(of: name, with: String(name.map { lookalikes[$0] ?? $0 }),
+                                                 options: name.hasPrefix("<") ? .caseInsensitive : [])
+        }
+        // 单独成行的 --- 用来围住正文、分隔段落。
+        return result.replacingOccurrences(of: #"(?m)^([ \t]*)(-{3,}[ \t\r]*)$"#, with: #"$1\\$2"#,
+                                           options: .regularExpression)
+    }
+
+    private static let lookalikes: [Character: Character] = [
+        "<": "‹", ">": "›", "【": "〔", "】": "〕", "[": "(", "]": ")",
+    ]
+
+    private static func promptURL(_ url: String) -> String {
+        neutralizingBoundaries(url.count > maxURLCharacters ? String(url.prefix(maxURLCharacters)) + "…" : url)
+    }
+
+    /// 一行摘要里同样有页面给的标题和网址。
+    private static func summary(_ context: ContextSnapshot) -> String {
+        var context = context
+        context.url = context.url.map(promptURL)
+        return neutralizingBoundaries(context.summaryLine)
+    }
+
     /// 跟着界面语言走：英文用户不该收到一段中文提示词，
     /// 尤其是第 4 条的默认语言会直接影响模型用哪种语言回答。
     static var systemPrompt: String {
@@ -84,35 +125,39 @@ enum PromptBuilder {
 
     /// 快速模式每轮只带一行上下文。整屏截图要点明，不然模型会把整张图都当成焦点应用。
     static func quickLine(_ context: ContextSnapshot) -> String {
-        guard context.hadScreenshot, context.screenshotScope == .screen else { return "[\(context.summaryLine)]" }
-        return String(localized: "[整屏截图，焦点：\(context.summaryLine)]")
+        guard context.hadScreenshot, context.screenshotScope == .screen else { return "[\(summary(context))]" }
+        return String(localized: "[整屏截图，焦点：\(summary(context))]")
     }
 
     static func contextBlock(_ context: ContextSnapshot, full: Bool) -> String {
         guard full else {
-            var line = String(localized: "[较早一轮的屏幕上下文，已折叠] \(context.summaryLine)")
+            var line = String(localized: "[较早一轮的屏幕上下文，已折叠] \(summary(context))")
             if let total = context.pageTextTotalChars, total > 0 {
                 line += String(localized: "（当时读到正文 \(total) 字，此处不再重复）")
             }
             return line
         }
 
-        var lines: [String] = [String(localized: "<屏幕上下文>")]
+        var lines: [String] = [contextOpenTag]
         lines.append(String(localized: "应用：\(context.appName)"))
-        if let title = context.windowTitle, !title.isEmpty { lines.append(String(localized: "窗口标题：\(title)")) }
-        if let url = context.url, !url.isEmpty { lines.append(String(localized: "网址：\(url)")) }
-        if let pageTitle = context.pageTitle, !pageTitle.isEmpty { lines.append(String(localized: "页面标题：\(pageTitle)")) }
+        if let title = context.windowTitle, !title.isEmpty {
+            lines.append(String(localized: "窗口标题：\(neutralizingBoundaries(title))"))
+        }
+        if let url = context.url, !url.isEmpty { lines.append(String(localized: "网址：\(promptURL(url))")) }
+        if let pageTitle = context.pageTitle, !pageTitle.isEmpty {
+            lines.append(String(localized: "页面标题：\(neutralizingBoundaries(pageTitle))"))
+        }
         lines.append(String(localized: "截取时间：\(Self.timeFormatter.string(from: context.capturedAt))"))
         lines.append(String(localized: "截图：\(screenshotDescription(context))"))
 
         if !context.iframeURLs.isEmpty {
             lines.append(String(localized: "读不到内容的嵌入框架（\(context.iframeURLs.count) 个）："))
-            for url in context.iframeURLs.prefix(8) { lines.append("  - \(url)") }
+            for url in context.iframeURLs.prefix(8) { lines.append("  - \(promptURL(url))") }
         }
 
         if let selection = context.selectedText, !selection.isEmpty {
             lines.append(String(localized: "用户选中的文字："))
-            lines.append(selection)
+            lines.append(neutralizingBoundaries(selection))
         }
 
         if let text = context.pageText, !text.isEmpty {
@@ -131,7 +176,7 @@ enum PromptBuilder {
                 : "，" + flags.joined(separator: "；")
             lines.append(String(localized: "整页正文（\(text.count) 字\(suffix)）："))
             lines.append("---")
-            lines.append(text)
+            lines.append(neutralizingBoundaries(text))
             lines.append("---")
             if context.pageTextIsPartial {
                 lines.append(String(localized: "注意：上面的正文不是全文。回答前先判断所需信息是否在其中；不在就直说没读到，不要用「后面还有内容」搪塞，而要指出正文断在哪一句、让用户滚动到该位置再问一次。"))
@@ -140,7 +185,7 @@ enum PromptBuilder {
             lines.append(String(localized: "整页正文：未取到，只能依赖截图。"))
         }
 
-        lines.append(String(localized: "</屏幕上下文>"))
+        lines.append(contextCloseTag)
         return lines.joined(separator: "\n")
     }
 

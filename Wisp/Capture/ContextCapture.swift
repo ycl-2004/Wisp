@@ -176,7 +176,8 @@ enum ContextCapture {
 
         packet.url = result.url ?? packet.url
         packet.pageTitle = result.pageTitle ?? packet.pageTitle
-        packet.selectedText = result.selection
+        // 选区和正文是两份，同样要过上限：长页面全选后提问，否则整页会原样再发一遍。
+        packet.selectedText = result.selection.map { truncate($0, limit: settings.pageTextLimit) }
         packet.iframeURLs = result.iframes
         // 第一阶段已经把 basic 的说明收进去了，这里只补第二阶段新增的那些。
         packet.notes.append(contentsOf: result.notes.filter { !packet.notes.contains($0) })

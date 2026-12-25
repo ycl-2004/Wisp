@@ -382,8 +382,8 @@ struct CodexCLIProvider: ChatProvider {
             guard !body.isEmpty else { continue }
             switch role {
             case "system":    lines.append(body)
-            case "assistant": lines.append(String(localized: "【上一轮你的回答】\n") + body)
-            default:          lines.append(String(localized: "【用户】\n") + body)
+            case "assistant": lines.append(PromptBuilder.answerLabel + body)
+            default:          lines.append(PromptBuilder.userLabel + body)
             }
         }
 
