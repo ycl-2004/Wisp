@@ -155,6 +155,7 @@ struct ResponseModeSettings: View {
             Label(mode.title, systemImage: mode.symbol)
                 .frame(width: 100, alignment: .leading)
             KeyboardShortcuts.Recorder("", name: shortcutName(for: mode))
+                .rejectingKeysWispUses(except: shortcutName(for: mode))
                 .frame(width: 150, alignment: .leading)
             ResponseModeModelPicker(
                 presets: models.presets,

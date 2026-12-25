@@ -100,6 +100,7 @@ struct OnboardingView: View {
             }
             Spacer(minLength: 0)
             KeyboardShortcuts.Recorder("", name: .toggleAssistant)
+                .rejectingKeysWispUses(except: .toggleAssistant)
         }
         .padding(.horizontal, 20)
         .padding(.vertical, 12)

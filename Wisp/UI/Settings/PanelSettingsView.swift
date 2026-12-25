@@ -98,6 +98,7 @@ struct PanelSettingsView: View {
 
                 if settings.shortcutTrigger == .standard {
                     KeyboardShortcuts.Recorder("唤起助手：", name: .toggleAssistant)
+                        .rejectingKeysWispUses(except: .toggleAssistant)
                 } else {
                     AdvancedShortcutRecorderView()
 
@@ -111,6 +112,11 @@ struct PanelSettingsView: View {
                             Button("去授权") { Permissions.openAccessibilitySettings() }
                                 .controlSize(.small)
                         }
+                    }
+                    if !SummonShortcut.usesEnhanced, let standard = SummonShortcut.standardLabel {
+                        Text("增强快捷键录好并拿到权限之前，\(standard) 仍然可以唤起 Wisp。")
+                            .font(.system(size: 10))
+                            .foregroundStyle(.secondary)
                     }
                 }
             } header: {

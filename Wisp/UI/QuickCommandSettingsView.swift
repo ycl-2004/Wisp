@@ -105,6 +105,7 @@ struct QuickCommandSettingsView: View {
                 }
             }
             KeyboardShortcuts.Recorder("快捷键", name: command.wrappedValue.shortcutName)
+                .rejectingKeysWispUses(except: command.wrappedValue.shortcutName)
             Picker("带上对方说的话", selection: Binding(
                 get: { command.wrappedValue.attachedSeconds },
                 set: { command.wrappedValue.transcriptSeconds = $0 })) {

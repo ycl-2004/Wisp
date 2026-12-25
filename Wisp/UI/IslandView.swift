@@ -22,22 +22,9 @@ struct IslandView: View {
 
     @State private var shortcutRevision = 0
 
-    /// 另外三种模式的键都存在 AppSettings 里，`settings` 是 @ObservedObject，
-    /// 改动会自己触发重算，这里不需要额外的缓存或监听。
+    /// 增强模式的键存在 AppSettings 里，`settings` 是 @ObservedObject，改动会自己触发重算。
     private var shortcutLabel: String {
-        switch settings.shortcutTrigger {
-        case .standard:
-            if let shortcut = KeyboardShortcuts.getShortcut(for: .toggleAssistant) {
-                return "\(shortcut)"
-            }
-            return String(localized: "未设置")
-        case .enhancedSingle:
-            return settings.advancedShortcut?.symbolicName(tapCount: 1) ?? String(localized: "未设置")
-        case .doubleTap:
-            return settings.advancedShortcut?.symbolicName(tapCount: 2) ?? String(localized: "未设置")
-        case .tripleTap:
-            return settings.advancedShortcut?.symbolicName(tapCount: 3) ?? String(localized: "未设置")
-        }
+        SummonShortcut.label ?? String(localized: "未设置")
     }
 
     private var state: IslandLayout.State {

@@ -10019,6 +10019,38 @@
           }
         }
       }
+    },
+    "增强快捷键录好并拿到权限之前，%@ 仍然可以唤起 Wisp。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Until the enhanced shortcut is recorded and has permission, %@ still summons Wisp."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "增强快捷键录好并拿到权限之前，%@ 仍然可以唤起 Wisp。"
+          }
+        }
+      }
+    },
+    "这组键已经分给了 Wisp 的另一个快捷键，换一组再录。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "These keys already belong to another Wisp shortcut. Record a different combination."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这组键已经分给了 Wisp 的另一个快捷键，换一组再录。"
+          }
+        }
+      }
     }
   }
 }

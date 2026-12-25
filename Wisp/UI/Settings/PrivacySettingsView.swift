@@ -11,11 +11,7 @@ struct PrivacySettingsView: View {
 
     /// 关掉菜单栏图标之后，用户还剩什么办法把 Wisp 叫出来。
     private var fallbackEntry: String {
-        // 增强模式下标准快捷键已经注销，能用的是录下来的那个。
-        let summon = settings.shortcutTrigger == .standard
-            ? KeyboardShortcuts.getShortcut(for: .toggleAssistant)?.description
-            : settings.advancedShortcut?.symbolicName(tapCount: settings.shortcutTrigger.tapCount ?? 1)
-        if let summon {
+        if let summon = SummonShortcut.label {
             return String(localized: "快捷键 \(summon)，或者在访达里再打开一次 Wisp")
         }
         return String(localized: "在访达里再打开一次 Wisp")

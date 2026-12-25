@@ -60,7 +60,9 @@ struct AudioSettingsView: View {
             if captions.isEnabled {
                 Section {
                     KeyboardShortcuts.Recorder("打开／关闭字幕", name: .toggleListening)
+                        .rejectingKeysWispUses(except: .toggleListening)
                     KeyboardShortcuts.Recorder("按住说话提问", name: .pushToTalk)
+                        .rejectingKeysWispUses(except: .pushToTalk)
                 } header: {
                     SettingsSectionHeader("快捷键", info: String(localized: "「按住说话提问」：按住快捷键说出问题，松开后按当前回答模式发送。麦克风录音不会保存，发出的转写文字会按当前对话的规则保留。按一下就松开不会发送。")
                         + "\n\n" + String(localized: "对方提问时的快捷键（「快问」「看屏幕问」）在「指令」里改。"))

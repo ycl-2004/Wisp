@@ -16,6 +16,33 @@ extension KeyboardShortcuts.Name {
     static let appDefined: [Self] = [
         .responseQuick, .responseDeep, .toggleListening, .toggleAssistant, .pushToTalk,
     ]
+
+    /// Wisp 此刻用着的全部快捷键名字：上面这些，加上每条常用指令的。
+    @MainActor
+    static var inUse: [Self] { appDefined + QuickCommandStore.shared.commands.map(\.shortcutName) }
+}
+
+/// 此刻真正能唤起 Wisp 的全局快捷键。增强键要选了模式、录了键、有辅助功能权限才顶替标准组合，
+/// 缺一样就还是标准组合在兜底；菜单、药丸和设置里的提示都问这里，免得各说各的。
+@MainActor
+enum SummonShortcut {
+    static var usesEnhanced: Bool {
+        let settings = AppSettings.shared
+        return settings.shortcutTrigger.replacesStandardShortcut(
+            hasShortcut: settings.advancedShortcut != nil, accessibility: Permissions.hasAccessibility)
+    }
+
+    /// 标准组合的写法；用户清掉了就是 nil。
+    static var standardLabel: String? {
+        KeyboardShortcuts.getShortcut(for: .toggleAssistant)?.description
+    }
+
+    /// 给人看的写法；一个能用的都没有时为 nil。
+    static var label: String? {
+        let settings = AppSettings.shared
+        guard usesEnhanced, let shortcut = settings.advancedShortcut else { return standardLabel }
+        return shortcut.symbolicName(tapCount: settings.shortcutTrigger.tapCount ?? 1)
+    }
 }
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
@@ -211,19 +238,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// 按键监听也在这里按当前状态装上或撤掉。
     @MainActor
     static func applyShortcutTrigger() {
-        if usesEnhancedSummon {
+        if SummonShortcut.usesEnhanced {
             KeyboardShortcuts.disable(.toggleAssistant)
         } else {
             KeyboardShortcuts.enable(.toggleAssistant)
         }
         AdvancedShortcutMonitor.shared.refreshGlobalMonitorIfNeeded()
-    }
-
-    @MainActor
-    private static var usesEnhancedSummon: Bool {
-        let settings = AppSettings.shared
-        return settings.shortcutTrigger.replacesStandardShortcut(
-            hasShortcut: settings.advancedShortcut != nil, accessibility: Permissions.hasAccessibility)
     }
 
     /// 在「唤起助手」那一项右侧补上此刻按得出来的快捷键。
@@ -239,8 +259,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         // 权限可能刚在系统设置里改过。
         applyShortcutTrigger()
-        let settings = AppSettings.shared
-        guard usesEnhancedSummon, let shortcut = settings.advancedShortcut else {
+        guard SummonShortcut.usesEnhanced, let hint = SummonShortcut.label else {
             item.attributedTitle = nil
             item.title = title
             if let shortcut = KeyboardShortcuts.getShortcut(for: .toggleAssistant) {
@@ -254,8 +273,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         item.keyEquivalent = ""
         item.keyEquivalentModifierMask = []
-
-        let hint = shortcut.symbolicName(tapCount: settings.shortcutTrigger.tapCount ?? 1)
 
         let attributed = NSMutableAttributedString(string: title)
         attributed.append(NSAttributedString(
