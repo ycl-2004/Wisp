@@ -255,26 +255,11 @@ struct ChatView: View {
     }
 
     private var composer: some View {
-        VStack(alignment: .leading, spacing: 5) {
-            if let limit = model.turnLimitMessage ?? (store.active == nil ? model.conversationLimitMessage : nil) {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(limit)
-                        .font(DS.meta)
-                        .foregroundStyle(.orange)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Spacer(minLength: 0)
-                    // 提示里说「新建一个」，这里就给那颗按钮；满额时它会先问要顶掉哪一个。
-                    Button("新建对话") { model.newConversation() }
-                        .controlSize(.small)
-                        .keyboardShortcut("n", modifiers: .command)
+        VStack(alignment: .leading, spacing: 0) {
+            composerNotices
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: {
+                    PanelController.shared.noticeHeightChanged(to: $0)
                 }
-            }
-
-            if model.isSpeechDraft {
-                Text("转写草稿 · Enter 发送，附带当前上下文")
-                    .font(DS.meta).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
             HStack(alignment: .bottom, spacing: 6) {
                 ChatInput(text: $model.input,
                           placeholder: inputDisabled
@@ -307,6 +292,34 @@ struct ChatView: View {
         .background(alignment: .top) {
             if !model.isCollapsed {
                 Rectangle().fill(DS.hairline).frame(height: 0.5)
+            }
+        }
+    }
+
+    /// 输入框上面的提示行。收起态要为它们让出高度，所以单独成一块好量；间距算在每行里，
+    /// 一行都没有时整块高度就是 0。
+    private var composerNotices: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if let limit = model.turnLimitMessage ?? (store.active == nil ? model.conversationLimitMessage : nil) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(limit)
+                        .font(DS.meta)
+                        .foregroundStyle(.orange)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 0)
+                    // 提示里说「新建一个」，这里就给那颗按钮；满额时它会先问要顶掉哪一个。
+                    Button("新建对话") { model.newConversation() }
+                        .controlSize(.small)
+                        .keyboardShortcut("n", modifiers: .command)
+                }
+                .padding(.bottom, 5)
+            }
+
+            if model.isSpeechDraft {
+                Text("转写草稿 · Enter 发送，附带当前上下文")
+                    .font(DS.meta).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.bottom, 5)
             }
         }
     }

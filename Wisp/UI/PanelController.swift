@@ -224,10 +224,21 @@ final class PanelController: NSObject, NSWindowDelegate {
         refreshIdleTimer()
     }
 
+    /// The composer's notice rows (turn limit, transcription draft). ChatView measures them,
+    /// because they wrap with the panel's width.
+    private static var noticeHeight: CGFloat = 0
+
+    func noticeHeightChanged(to height: CGFloat) {
+        guard Self.noticeHeight != height else { return }
+        Self.noticeHeight = height
+        rowsChanged()
+    }
+
     /// Transient rows are added to the base height and are never part of the saved size.
     static var extraRowsHeight: CGFloat {
         (LiveCaptions.shared.showsStrip ? CaptionBar.height : 0) + (PushToTalk.shared.isActive ? PushToTalkRow.height : 0)
             + (AssistantModel.shared.panelError == nil ? 0 : ChatView.errorRowHeight)
+            + noticeHeight
     }
 
     private var currentCollapsedHeight: CGFloat { storedCollapsedHeight + Self.extraRowsHeight }
@@ -246,21 +257,40 @@ final class PanelController: NSObject, NSWindowDelegate {
                    Self.maximumCollapsedHeight)
     }
 
-    /// The same frame at another height, with its bottom edge where it was: the input box stays
-    /// put and the panel opens upward.
-    static func frame(_ frame: NSRect, resizedTo height: CGFloat) -> NSRect {
-        NSRect(x: frame.minX, y: frame.minY, width: frame.width, height: height)
+    /// The same frame at another height, with its bottom edge where it was (or at `bottom`): the
+    /// input box stays put and the panel opens upward.
+    static func frame(_ frame: NSRect, resizedTo height: CGFloat, bottom: CGFloat? = nil) -> NSRect {
+        NSRect(x: frame.minX, y: bottom ?? frame.minY, width: frame.width, height: height)
+    }
+
+    /// The bottom-left corner to remember for a panel now at `frame`. A panel too tall for the space
+    /// above it is pushed down by the screen; that is not the user choosing a new place, so while it
+    /// is still where it was pushed to, the saved bottom edge stays.
+    static func anchor(for frame: NSRect, saved: NSPoint?, pushedTo: CGFloat?) -> NSPoint {
+        guard let saved, let pushedTo, abs(frame.minY - pushedTo) < 0.5 else { return frame.origin }
+        return NSPoint(x: frame.minX, y: saved.y)
+    }
+
+    /// What `AppSettings.panelFrame` holds: the frame as last seen, then the expanded height, which
+    /// a collapsed frame cannot carry. `NSRectFromString` reads the frame and ignores the rest.
+    static func savedFrameString(_ frame: NSRect, expandedHeight: CGFloat) -> String {
+        "\(NSStringFromRect(frame));\(Double(expandedHeight))"
+    }
+
+    static func savedExpandedHeight(in saved: String) -> CGFloat? {
+        saved.split(separator: ";").dropFirst().first.flatMap { Double($0) }.map { CGFloat($0) }
     }
 
     private func setPanelHeight(_ target: CGFloat, animated: Bool) {
         guard let panel else { return }
-        var frame = panel.frame
-        guard abs(frame.height - target) > 0.5 else { return }
-        // 底边不动，向上展开。输入框位置保持稳定，内容从上方长出来。
-        frame = Self.frame(frame, resizedTo: target)
+        // 底边回到用户放的位置，向上展开。输入框位置保持稳定，内容从上方长出来。
+        let bottom = storedOrigin?.y ?? panel.frame.minY
+        var frame = Self.frame(panel.frame, resizedTo: target, bottom: bottom)
         if let screen = panel.screen ?? ScreenGeometry.activeScreen {
             frame = ScreenGeometry.clamp(frame, on: screen)
         }
+        guard frame != panel.frame else { return }
+        pushedBottom = frame.minY == bottom ? nil : frame.minY
         frameAnimationGeneration += 1
         let generation = frameAnimationGeneration
         isApplyingProgrammaticFrame = true
@@ -287,6 +317,9 @@ final class PanelController: NSObject, NSWindowDelegate {
     private var storedWidth: CGFloat = PanelController.width
     /// The panel's bottom-left corner, the point that stays put across collapsing and expanding.
     private var storedOrigin: NSPoint?
+    /// Where the screen last pushed the bottom edge away from `storedOrigin`; nil once it is back
+    /// or the user has moved the panel.
+    private var pushedBottom: CGFloat?
     private var isApplyingProgrammaticFrame = false
     private var frameAnimationGeneration = 0
 
@@ -353,6 +386,8 @@ final class PanelController: NSObject, NSWindowDelegate {
         let frame = ScreenGeometry.panelFrame(size: size, savedOrigin: storedOrigin,
                                               displays: ScreenGeometry.usableScreens.map { ($0.frame, $0.visibleFrame) },
                                               fallback: screen.visibleFrame)
+        // 只是放不下、被往下推了（横向没动），不算换位置。
+        pushedBottom = storedOrigin.map { $0.x == frame.minX && $0.y > frame.minY } == true ? frame.minY : nil
         panel.setFrame(frame, display: false)
     }
 
@@ -360,7 +395,9 @@ final class PanelController: NSObject, NSWindowDelegate {
         guard !isApplyingProgrammaticFrame else { return }
         var frame = panel.frame
         storedWidth = frame.width
-        storedOrigin = frame.origin
+        let origin = Self.anchor(for: frame, saved: storedOrigin, pushedTo: pushedBottom)
+        if origin == frame.origin { pushedBottom = nil }
+        storedOrigin = origin
         if AssistantModel.shared.isCollapsed {
             storedCollapsedHeight = min(max(frame.height - Self.extraRowsHeight, Self.minimumCollapsedHeight),
                                         Self.maximumCollapsedHeight)
@@ -369,7 +406,8 @@ final class PanelController: NSObject, NSWindowDelegate {
             storedExpandedHeight = min(max(frame.height, Self.minimumExpandedHeight),
                                        Self.maximumExpandedHeight)
         }
-        pendingFrameString = NSStringFromRect(frame)
+        frame.origin = origin
+        pendingFrameString = Self.savedFrameString(frame, expandedHeight: storedExpandedHeight)
 
         // Moving and custom resizing can emit a callback for every mouse event.
         // Keep the live frame in memory and persist only after the gesture pauses.
@@ -401,6 +439,9 @@ final class PanelController: NSObject, NSWindowDelegate {
         } else if rect.height >= Self.minimumExpandedHeight {
             storedExpandedHeight = min(rect.height, Self.maximumExpandedHeight)
         }
+        if let height = Self.savedExpandedHeight(in: saved) {
+            storedExpandedHeight = min(max(height, Self.minimumExpandedHeight), Self.maximumExpandedHeight)
+        }
     }
 
     /// 恢复出厂设置后清掉内存里缓存的面板位置与尺寸，避免下次关闭面板又写回旧值。
@@ -412,6 +453,7 @@ final class PanelController: NSObject, NSWindowDelegate {
         storedExpandedHeight = Self.expandedHeight
         storedWidth = Self.width
         storedOrigin = nil
+        pushedBottom = nil
     }
 
     // MARK: - NSWindowDelegate

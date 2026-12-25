@@ -446,6 +446,67 @@ final class ListeningTests: XCTestCase {
         XCTAssertEqual(PanelController.frame(expanded, resizedTo: 162), collapsed)
     }
 
+    /// 面板靠近屏幕顶时，展开会被屏幕往下推。那不是用户换了位置：收起后回到原处，存下的也还是原处。
+    @MainActor
+    func testAPanelPushedDownByTheScreenKeepsTheUsersBottomEdge() {
+        let user = NSPoint(x: 300, y: 700)
+        let pushed = NSRect(x: 300, y: 290, width: 620, height: 560)
+        XCTAssertEqual(PanelController.anchor(for: pushed, saved: user, pushedTo: 290), user)
+        // 横着拖过：x 跟着走，底边还是用户的。
+        XCTAssertEqual(PanelController.anchor(for: pushed.offsetBy(dx: -100, dy: 0), saved: user, pushedTo: 290),
+                       NSPoint(x: 200, y: 700))
+        // 竖着拖过，或屏幕根本没推过：以现在的位置为准。
+        XCTAssertEqual(PanelController.anchor(for: pushed.offsetBy(dx: 0, dy: -40), saved: user, pushedTo: 290),
+                       NSPoint(x: 300, y: 250))
+        XCTAssertEqual(PanelController.anchor(for: pushed, saved: user, pushedTo: nil), pushed.origin)
+        XCTAssertEqual(PanelController.anchor(for: pushed, saved: nil, pushedTo: 290), pushed.origin)
+        XCTAssertEqual(PanelController.frame(pushed, resizedTo: 82, bottom: user.y),
+                       NSRect(x: 300, y: 700, width: 620, height: 82))
+    }
+
+    /// 收起时存下的 frame 带不了展开高度，它跟在后面单独记，重启后还在。
+    @MainActor
+    func testTheExpandedHeightSurvivesSavingACollapsedFrame() {
+        let collapsed = NSRect(x: 300, y: 100, width: 620, height: 82)
+        let saved = PanelController.savedFrameString(collapsed, expandedHeight: 720)
+        XCTAssertEqual(NSRectFromString(saved), collapsed)
+        XCTAssertEqual(PanelController.savedExpandedHeight(in: saved), 720)
+        // 旧版本存的只有 frame。
+        XCTAssertNil(PanelController.savedExpandedHeight(in: NSStringFromRect(collapsed)))
+    }
+
+    /// 轮数上限和转写草稿的提示行在收起态也要占高度，不然输入框被挤出窗口。
+    @MainActor
+    func testCollapsedPanelMakesRoomForTheComposerNotices() {
+        let model = AssistantModel.shared
+        let saved = (model.input, model.isCollapsed)
+        defer {
+            model.input = saved.0
+            model.setCollapsedSilently(saved.1)
+        }
+        model.input = ""
+        let host = NSHostingView(rootView: ChatView().environmentObject(model).environmentObject(model.store))
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 620, height: 82),
+                              styleMask: .borderless, backing: .buffered, defer: false)
+        window.contentView = host
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        func settle() {
+            host.layoutSubtreeIfNeeded()
+            RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+        }
+        settle()
+        let plain = PanelController.extraRowsHeight
+
+        XCTAssertTrue(model.stageSpeechDraft("语音草稿"))
+        settle()
+        XCTAssertGreaterThan(PanelController.extraRowsHeight, plain)
+
+        model.input = ""
+        settle()
+        XCTAssertEqual(PanelController.extraRowsHeight, plain)
+    }
+
     func testPanelReopensOnItsSavedDisplayAndFallsBackWhenDisconnected() {
         let primary = NSRect(x: 0, y: 24, width: 1440, height: 850)
         let external = NSRect(x: -1920, y: 100, width: 1920, height: 1000)
