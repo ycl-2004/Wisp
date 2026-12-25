@@ -20,6 +20,7 @@ extension KeyboardShortcuts.Name {
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var privacyObservation: AnyCancellable?
+    private var shortcutObservation: AnyCancellable?
 
 #if DEBUG && WISP_DIAGNOSTICS
     static let remoteShowNotification = Notification.Name("com.yichenlin.Wisp.show")
@@ -152,8 +153,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
 
+        // 什么时候停用只在 applyShortcutTrigger 里定：停用的名字收不到回调。
         KeyboardShortcuts.onKeyUp(for: .toggleAssistant) {
-            guard AppSettings.shared.shortcutTrigger == .standard else { return }
             Task { @MainActor in
                 PanelController.shared.toggle()
             }
@@ -180,6 +181,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
 
+        // 换触发方式、录下或清掉增强键之后，重新决定标准组合要不要留着。
+        shortcutObservation = AppSettings.shared.objectWillChange.sink { _ in
+            Task { @MainActor in Self.applyShortcutTrigger() }
+        }
+        // 辅助功能权限是在系统设置里给的或收回的，回到 Wisp 时再判断一次。
+        NotificationCenter.default.addObserver(
+            forName: NSApplication.didBecomeActiveNotification,
+            object: nil,
+            queue: .main
+        ) { _ in
+            MainActor.assumeIsolated { Self.applyShortcutTrigger() }
+        }
+
         // SwiftUI 的 Menu 每次打开都重建菜单项，所以每次都要重新贴一遍快捷键提示。
         NotificationCenter.default.addObserver(
             forName: NSMenu.didBeginTrackingNotification,
@@ -191,31 +205,41 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    /// 在「唤起助手」那一项右侧补上当前的快捷键。
+    /// 增强快捷键能用时停用标准组合。Carbon 热键一注册就在全系统吞掉这组键，回调里再判断已经
+    /// 晚了：换成双击 Control 之后，⌃⌥Space 不该再被 Wisp 占着。增强键还用不了时保留它兜底。
+    /// 按键监听也在这里按当前状态装上或撤掉。
+    @MainActor
+    static func applyShortcutTrigger() {
+        if usesEnhancedSummon {
+            KeyboardShortcuts.disable(.toggleAssistant)
+        } else {
+            KeyboardShortcuts.enable(.toggleAssistant)
+        }
+        AdvancedShortcutMonitor.shared.refreshGlobalMonitorIfNeeded()
+    }
+
+    @MainActor
+    private static var usesEnhancedSummon: Bool {
+        let settings = AppSettings.shared
+        return settings.shortcutTrigger.replacesStandardShortcut(
+            hasShortcut: settings.advancedShortcut != nil, accessibility: Permissions.hasAccessibility)
+    }
+
+    /// 在「唤起助手」那一项右侧补上此刻按得出来的快捷键。
     ///
     /// 只有标准组合能交给 `keyEquivalent`：它一个格子只放得下一个字符，
     /// 表达不了「连按两次 Control」，硬塞进去既会把 F13 显示成 F，
-    /// 也会给菜单登记一个用户没设过的按键。所以另外三种模式改走 attributedTitle，
-    /// 标准快捷键（默认 ⌃⌥Space）只在「标准」触发方式下注册。Carbon 热键一注册就在全系统
-    /// 吞掉这组键，回调里再判断模式已经晚了：换成双击 Control 之后，⌃⌥Space 在任何应用里
-    /// 都按不出来，也不会唤起 Wisp。切换触发方式和恢复出厂之后都要调一次。
-    @MainActor
-    static func applyShortcutTrigger() {
-        if AppSettings.shared.shortcutTrigger == .standard {
-            KeyboardShortcuts.enable(.toggleAssistant)
-        } else {
-            KeyboardShortcuts.disable(.toggleAssistant)
-        }
-    }
-
+    /// 也会给菜单登记一个用户没设过的按键。所以增强快捷键改走 attributedTitle，
     /// 纯粹当说明文字画上去，不参与按键匹配。
     @MainActor
     private static func annotateSummonItem(_ menu: NSMenu) {
         let title = String(localized: "唤起助手")
         guard let item = menu.items.first(where: { $0.title.hasPrefix(title) }) else { return }
 
+        // 权限可能刚在系统设置里改过。
+        applyShortcutTrigger()
         let settings = AppSettings.shared
-        guard settings.shortcutTrigger != .standard else {
+        guard usesEnhancedSummon, let shortcut = settings.advancedShortcut else {
             item.attributedTitle = nil
             item.title = title
             if let shortcut = KeyboardShortcuts.getShortcut(for: .toggleAssistant) {
@@ -230,9 +254,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         item.keyEquivalent = ""
         item.keyEquivalentModifierMask = []
 
-        let tapCount = settings.shortcutTrigger.tapCount ?? 1
-        let hint = settings.advancedShortcut?.symbolicName(tapCount: tapCount)
-            ?? String(localized: "未设置")
+        let hint = shortcut.symbolicName(tapCount: settings.shortcutTrigger.tapCount ?? 1)
 
         let attributed = NSMutableAttributedString(string: title)
         attributed.append(NSAttributedString(

@@ -30,6 +30,12 @@ enum ShortcutTriggerMode: String, CaseIterable, Identifiable {
         case .tripleTap: return 3
         }
     }
+
+    /// 增强快捷键能不能顶替标准组合：选了增强模式、录了键、辅助功能权限在。缺一样就让标准组合
+    /// 继续兜底，否则可能一个全局快捷键都没有。
+    func replacesStandardShortcut(hasShortcut: Bool, accessibility: Bool) -> Bool {
+        self != .standard && hasShortcut && accessibility
+    }
 }
 
 struct AdvancedShortcut: Codable, Equatable {
@@ -209,7 +215,7 @@ enum ShortcutKeyInfo {
 
 /// Observes raw key releases in the current app and in other apps. It deliberately
 /// does not consume events, so normal text input and the existing Carbon shortcut
-/// continue to behave normally.
+/// continue to behave normally. It listens only in an enhanced mode or while recording.
 @MainActor
 final class AdvancedShortcutMonitor {
     static let shared = AdvancedShortcutMonitor()
@@ -243,12 +249,18 @@ final class AdvancedShortcutMonitor {
         }
     }
 
+    /// 鼠标和滚轮只用来认出「按着修饰键在点、在滚」。
+    private static let eventMask: NSEvent.EventTypeMask = [
+        .keyDown, .keyUp, .flagsChanged, .leftMouseDown, .rightMouseDown, .otherMouseDown, .scrollWheel,
+    ]
+
     private let tapInterval: TimeInterval = 0.45
+    /// 按住超过这么久再松开，不算轻点。
+    private let maxTapHold: TimeInterval = 0.5
+    private let triggerMode: () -> ShortcutTriggerMode
     private var localMonitor: Any?
     private var globalMonitor: Any?
-    private var activationObserver: NSObjectProtocol?
     private var lastAccessibilityTrusted = false
-    private var isStarted = false
     private var onMatch: (() -> Void)?
 
     private var lastCandidate: Candidate?
@@ -256,6 +268,10 @@ final class AdvancedShortcutMonitor {
     private var tapCount = 0
     /// 修饰键按下期间是否按过其它普通键或同时按了多个修饰键；为真时松开该修饰键不算「单独轻点修饰键」。
     private var modifierChordInterrupted = false
+    /// 按着的修饰键是什么时候按下的；没按着时为 nil。
+    private var modifierPressedAt: TimeInterval?
+    /// 普通键按下那一刻的修饰键。松手时哪个先抬起来因人而异，按下时的组合才是用户按的那个。
+    private var heldKeyModifiers: [UInt16: NSEvent.ModifierFlags] = [:]
 
     private var recordingTapCount: Int?
     private var recordingCandidate: Candidate?
@@ -263,37 +279,30 @@ final class AdvancedShortcutMonitor {
     private var recordingCompletion: ((AdvancedShortcut) -> Void)?
     private var recordingGeneration = 0
 
-    init() {}
-
-    func start() {
-        guard !isStarted else { return }
-
-        let eventMask: NSEvent.EventTypeMask = [.keyDown, .keyUp, .flagsChanged]
-        localMonitor = NSEvent.addLocalMonitorForEvents(matching: eventMask) { [weak self] event in
-            self?.handle(event)
-            return event
-        }
-        installGlobalMonitor()
-        lastAccessibilityTrusted = Permissions.hasAccessibility
-        activationObserver = NotificationCenter.default.addObserver(
-            forName: NSApplication.didBecomeActiveNotification,
-            object: nil,
-            queue: .main
-        ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.refreshGlobalMonitorIfNeeded() }
-        }
-        isStarted = true
+    init(triggerMode: @escaping () -> ShortcutTriggerMode = { AppSettings.shared.shortcutTrigger }) {
+        self.triggerMode = triggerMode
     }
 
-    /// Re-registers the global monitor once Accessibility permission is granted so
-    /// enhanced shortcuts start working immediately without restarting Wisp.
+    var isListening: Bool { localMonitor != nil }
+
+    /// 只在增强模式或录制中监听，标准模式下 Wisp 不该收到全系统的按键。触发方式、录制状态或
+    /// 辅助功能权限变了都调一次：刚拿到权限时要重新注册全局监听，增强快捷键不用重启就生效。
     func refreshGlobalMonitorIfNeeded() {
+        guard recordingTapCount != nil || triggerMode() != .standard else {
+            stopListening()
+            return
+        }
         let trusted = Permissions.hasAccessibility
-        guard trusted != lastAccessibilityTrusted else { return }
-        lastAccessibilityTrusted = trusted
-        if trusted {
+        if localMonitor == nil {
+            localMonitor = NSEvent.addLocalMonitorForEvents(matching: Self.eventMask) { [weak self] event in
+                self?.handle(event)
+                return event
+            }
+            installGlobalMonitor()
+        } else if trusted && !lastAccessibilityTrusted {
             installGlobalMonitor()
         }
+        lastAccessibilityTrusted = trusted
     }
 
     private func installGlobalMonitor() {
@@ -301,17 +310,27 @@ final class AdvancedShortcutMonitor {
             NSEvent.removeMonitor(globalMonitor)
             self.globalMonitor = nil
         }
-        let eventMask: NSEvent.EventTypeMask = [.keyDown, .keyUp, .flagsChanged]
-        globalMonitor = NSEvent.addGlobalMonitorForEvents(matching: eventMask) { [weak self] event in
+        globalMonitor = NSEvent.addGlobalMonitorForEvents(matching: Self.eventMask) { [weak self] event in
             Task { @MainActor [weak self] in
                 self?.handle(event)
             }
         }
     }
 
+    private func stopListening() {
+        [localMonitor, globalMonitor].compactMap { $0 }.forEach(NSEvent.removeMonitor)
+        localMonitor = nil
+        globalMonitor = nil
+        // 没在听的时候看不到松手，半途的状态不能带到下一次。
+        modifierChordInterrupted = false
+        modifierPressedAt = nil
+        heldKeyModifiers = [:]
+        resetTapSequence()
+    }
+
     func configure(onMatch: @escaping () -> Void) {
-        start()
         self.onMatch = onMatch
+        refreshGlobalMonitorIfNeeded()
     }
 
     func beginRecording(
@@ -319,13 +338,13 @@ final class AdvancedShortcutMonitor {
         onProgress: @escaping (Int) -> Void,
         onComplete: @escaping (AdvancedShortcut) -> Void
     ) {
-        start()
         cancelRecording()
         recordingTapCount = tapCount
         recordingProgress = onProgress
         recordingCompletion = onComplete
         recordingGeneration += 1
         resetTapSequence()
+        refreshGlobalMonitorIfNeeded()
     }
 
     func cancelRecording() {
@@ -335,6 +354,7 @@ final class AdvancedShortcutMonitor {
         recordingCompletion = nil
         recordingGeneration += 1
         resetTapSequence()
+        refreshGlobalMonitorIfNeeded()
     }
 
     private func handle(_ event: NSEvent) {
@@ -346,7 +366,7 @@ final class AdvancedShortcutMonitor {
         }
 
         guard
-            let targetTapCount = AppSettings.shared.shortcutTrigger.tapCount,
+            let targetTapCount = triggerMode().tapCount,
             let configuredShortcut = AppSettings.shared.advancedShortcut,
             Candidate(configuredShortcut) == candidate
         else {
@@ -428,6 +448,17 @@ final class AdvancedShortcutMonitor {
         case .keyDown:
             if ShortcutKeyInfo.modifierFlag(for: event.keyCode) == nil {
                 modifierChordInterrupted = true
+                if !event.isARepeat {
+                    heldKeyModifiers[event.keyCode] =
+                        event.modifierFlags.intersection(ShortcutKeyInfo.keyChordModifiers)
+                }
+            }
+            return nil
+
+        case .leftMouseDown, .rightMouseDown, .otherMouseDown, .scrollWheel:
+            // ⌘点击、⇧点选、⌥滚轮是在用这个修饰键。惯性滚动是手指离开后系统补发的，不算。
+            if modifierPressedAt != nil, event.type != .scrollWheel || event.momentumPhase.isEmpty {
+                modifierChordInterrupted = true
             }
             return nil
 
@@ -439,15 +470,21 @@ final class AdvancedShortcutMonitor {
                 // 会被吞掉）；此刻还按着别的修饰键（例如 ⌃+⌥）就不算单独修饰键轻点。
                 if modifier != .capsLock {
                     modifierChordInterrupted = activeChordModifiers != modifier
+                    modifierPressedAt = event.timestamp
                 }
                 return nil
             }
-            // 松开修饰键：期间按过普通键（如 Shift+A、⌘C）或其它修饰键仍在按着，一律忽略。
+            // 松开修饰键：期间按过普通键（如 Shift+A、⌘C）、点过或滚过、按得太久、
+            // 或其它修饰键仍在按着，一律忽略。
+            // Caps Lock 是开关：这里的「松开」其实是下一次按下，谈不上按住了多久。
+            let heldTooLong = modifier != .capsLock
+                && modifierPressedAt.map { event.timestamp - $0 > maxTapHold } == true
             let wasInterrupted = modifierChordInterrupted
             if activeChordModifiers.isEmpty {
                 modifierChordInterrupted = false
+                modifierPressedAt = nil
             }
-            guard !wasInterrupted, activeChordModifiers.isEmpty else {
+            guard !wasInterrupted, !heldTooLong, activeChordModifiers.isEmpty else {
                 resetTapSequence()
                 return nil
             }
@@ -457,10 +494,11 @@ final class AdvancedShortcutMonitor {
             guard ShortcutKeyInfo.modifierFlag(for: event.keyCode) == nil else {
                 return nil
             }
-            let modifiers = event.modifierFlags.intersection(ShortcutKeyInfo.keyChordModifiers)
-            if !modifiers.isEmpty {
+            let current = event.modifierFlags.intersection(ShortcutKeyInfo.keyChordModifiers)
+            if !current.isEmpty {
                 modifierChordInterrupted = true
             }
+            let modifiers = heldKeyModifiers.removeValue(forKey: event.keyCode) ?? current
             return Candidate(AdvancedShortcut(keyCode: event.keyCode, kind: .key, modifiers: modifiers))
 
         default:
