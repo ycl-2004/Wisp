@@ -7,6 +7,9 @@ enum ProviderError: LocalizedError {
         .codexNotFound, .agyNotFound, .claudeCodeNotFound, .ollamaNotRunning,
     ]
 
+    /// 报错里指向 Base URL 的那一句。带着它的报错同样能在「模型」页修好，面板靠它认出来。
+    static var baseURLHint: String { String(localized: "检查 Base URL 是否带 /v1。") }
+
     case missingKey
     case badBaseURL
     case unauthorized
@@ -77,9 +80,9 @@ enum ProviderError: LocalizedError {
         case .totalTimeout(let seconds):
             return String(localized: "请求超过了 \(seconds) 秒的总时长上限，已经中断，回答没有说完。可以把问题拆小，或换一个更快的模型。")
         case .notStreaming(let head):
-            return String(localized: "返回的不是流式数据，检查 Base URL 是否带 /v1。响应开头：\(head)")
+            return String(localized: "返回的不是流式数据。") + Self.baseURLHint + String(localized: "响应开头：\(head)")
         case .notChatResponse(let head):
-            return String(localized: "返回的不是聊天接口的回答，检查 Base URL 是否带 /v1。响应开头：\(head)")
+            return String(localized: "返回的不是聊天接口的回答。") + Self.baseURLHint + String(localized: "响应开头：\(head)")
         case .outputLimitReached:
             return String(localized: "模型已达到输出上限，回答未完成。")
         case .cancelled:

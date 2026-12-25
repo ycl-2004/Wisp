@@ -293,6 +293,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        // 先停 CLI 子进程并删掉它们放截图的临时目录：退出后没有别的机会。
+        CLIRuns.terminateAll()
         MainActor.assumeIsolated {
             PresentationDisplay.shared.stop()
             PushToTalk.shared.cancel()

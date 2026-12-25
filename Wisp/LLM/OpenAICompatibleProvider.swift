@@ -285,9 +285,16 @@ struct OpenAICompatibleProvider: ChatProvider {
 
     // MARK: - 2xx 但内容不对
 
+    /// 是不是聊天接口的回答。有的网关不理会 `stream: false`、照样按 SSE 回，那也算通了。
     private static func hasChoices(_ data: Data) -> Bool {
-        let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
-        return (object?["choices"] as? [Any])?.isEmpty == false
+        func isAnswer(_ data: Data) -> Bool {
+            let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+            return (object?["choices"] as? [Any])?.isEmpty == false
+        }
+        if isAnswer(data) { return true }
+        return String(decoding: data, as: UTF8.self).split(whereSeparator: \.isNewline).contains {
+            $0.hasPrefix("data:") && isAnswer(Data($0.dropFirst(5).utf8))
+        }
     }
 
     /// 响应体是 `{"error":…}` 时返回服务端原话。
@@ -438,7 +445,7 @@ struct OpenAICompatibleProvider: ChatProvider {
         }
         // 自建网关漏掉 /v1 时常见的两种表现：404，或跳到别处（这里不跟随重定向）。
         if status == 404 || (300..<400).contains(status) {
-            return .http(status, message + "\n" + String(localized: "检查 Base URL 是否带 /v1。"))
+            return .http(status, message + "\n" + ProviderError.baseURLHint)
         }
         return .http(status, message)
     }

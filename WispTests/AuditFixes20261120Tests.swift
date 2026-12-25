@@ -17,6 +17,12 @@ final class AuditFixes20261120Tests: XCTestCase {
             model.errorText = error.errorDescription
             XCTAssertEqual(model.errorSettingsTab, .model, "\(error)")
         }
+        // A wrong Base URL is fixed there too; these carry the server's own words.
+        for error in [ProviderError.notStreaming("<html>"), .notChatResponse("{}"),
+                      OpenAICompatibleProvider.mapError(status: 404, data: Data("Not Found".utf8))] {
+            model.errorText = error.errorDescription
+            XCTAssertEqual(model.errorSettingsTab, .model, "\(error)")
+        }
         model.errorText = AssistantModel.voiceDisabledMessage
         XCTAssertEqual(model.errorSettingsTab, .audio)
 

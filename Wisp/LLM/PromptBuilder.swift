@@ -69,8 +69,11 @@ enum PromptBuilder {
     ///   - messages: 当前对话的全部消息，最后一条应为本轮用户消息。
     ///   - liveScreenshot: 本轮要发送的截图；nil 表示不发图。
     ///   - attachedImages: 用户主动附带或拖入的本地图片（JPEG）。
+    ///   - excludedBundleIDs: 现在排除的应用。排除之前从它们那里采到的上下文留在对话里，
+    ///     但不再随后面的提问发出去。
     static func build(messages: [Message], liveScreenshot: Data?, attachedImages: [Data] = [],
-                      mode: ResponseMode = .quick, skippedPageCapture: Bool = false) -> [[String: Any]] {
+                      mode: ResponseMode = .quick, skippedPageCapture: Bool = false,
+                      excludedBundleIDs: Set<String> = []) -> [[String: Any]] {
         let instructions = [systemPrompt, ResponsePolicy.evidenceInstructions, mode.prompt,
                             skippedPageCapture ? ResponsePolicy.skippedContextNotice : ""]
             .filter { !$0.isEmpty }.joined(separator: "\n\n")
@@ -92,7 +95,8 @@ enum PromptBuilder {
             case .user:
                 var blocks: [[String: Any]] = []
 
-                if let context = message.context {
+                if let context = message.context,
+                   context.bundleID.map(excludedBundleIDs.contains) != true {
                     let full = mode != .quick && fullContextIndexes.contains(index)
                     let text = mode == .quick ? quickLine(context) : contextBlock(context, full: full)
                     blocks.append(["type": "text", "text": text])

@@ -384,7 +384,8 @@ final class AssistantModel: ObservableObject {
     /// 按「设置」二字去猜会把「系统设置 → 隐私」这类去 macOS 处理的错误也算进来。
     var errorSettingsTab: SettingsView.Tab? {
         guard let errorText else { return nil }
-        if ProviderError.fixableInModelSettings.contains(where: { $0.errorDescription == errorText }) { return .model }
+        if ProviderError.fixableInModelSettings.contains(where: { $0.errorDescription == errorText })
+            || errorText.contains(ProviderError.baseURLHint) { return .model }
         if errorText == Self.voiceDisabledMessage { return .audio }
         return nil
     }
@@ -810,7 +811,8 @@ final class AssistantModel: ObservableObject {
         let payloadMessages = Array(history.dropLast())
         let payload = PromptBuilder.build(messages: payloadMessages, liveScreenshot: screenshot,
                                           attachedImages: attachedImages, mode: config.responseMode,
-                                          skippedPageCapture: skippedPage)
+                                          skippedPageCapture: skippedPage,
+                                          excludedBundleIDs: Set(settings.excludedBundleIDs))
 
         lastResponseTiming?.requestStartedAt = ProcessInfo.processInfo.systemUptime
         let text = StreamCoalescer { [store] text in

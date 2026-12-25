@@ -302,6 +302,20 @@ final class Round6FakeCloudTests: XCTestCase {
         XCTAssertNil(error)
     }
 
+    func testValidateAcceptsAGatewayThatStreamsAnyway() async {
+        let body = "data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"OK\"}}]}\n\ndata: [DONE]\n\n"
+        Round6StubProtocol.script = .init(chunks: [Data(body.utf8)])
+        let error = await validationError()
+        XCTAssertNil(error)
+    }
+
+    func testValidateStillRejectsAStreamWithoutAnAnswer() async {
+        Round6StubProtocol.script = .init(chunks: [Data(": keep-alive\n\ndata: {\"object\":\"ping\"}\n\n".utf8)])
+        guard case ProviderError.notChatResponse? = await validationError() as? ProviderError else {
+            return XCTFail("expected .notChatResponse")
+        }
+    }
+
     func testForbiddenKeepsTheStatusAndTheServerMessage() async {
         Round6StubProtocol.script = .init(
             status: 403,

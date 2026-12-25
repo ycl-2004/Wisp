@@ -131,4 +131,36 @@ final class PromptBoundaryTests: XCTestCase {
         }
         XCTAssertTrue(PromptBuilder.contextBlock(snapshot, full: true).contains("https://example.test/frame"))
     }
+
+    /// Excluding an app must also stop what was captured from it earlier from being sent again.
+    func testContextFromAnAppExcludedSinceIsNotSentAgain() throws {
+        var secret = ContextPacket(appName: "Vault", bundleID: "test.vault")
+        secret.windowTitle = "vault-window-title"
+        secret.pageText = "vault-page-text"
+        secret.selectedText = "vault-selection"
+        var open = ContextPacket(appName: "Notes", bundleID: "test.notes")
+        open.pageText = "notes-page-text"
+        let messages = [
+            Message(role: .user, text: "first question", context: secret.snapshot()),
+            Message(role: .assistant, text: "first answer"),
+            Message(role: .user, text: "second question", context: open.snapshot()),
+        ]
+        for mode in ResponseMode.allCases {
+            func sent(excluding ids: Set<String>) throws -> String {
+                let payload = PromptBuilder.build(messages: messages, liveScreenshot: nil, mode: mode,
+                                                  excludedBundleIDs: ids)
+                return String(decoding: try JSONSerialization.data(withJSONObject: payload), as: UTF8.self)
+            }
+            let before = try sent(excluding: [])
+            XCTAssertTrue(before.contains("Vault"), "sanity: the context is sent while the app is allowed")
+
+            let after = try sent(excluding: ["test.vault"])
+            for leak in ["Vault", "vault-window-title", "vault-page-text", "vault-selection"] {
+                XCTAssertFalse(after.contains(leak), "\(mode): \(leak)")
+            }
+            XCTAssertTrue(after.contains("first question"), "the question itself stays")
+            XCTAssertTrue(after.contains("first answer"))
+            XCTAssertTrue(after.contains("Notes"), "other apps' context is untouched")
+        }
+    }
 }

@@ -9844,38 +9844,6 @@
         }
       }
     },
-    "返回的不是流式数据，检查 Base URL 是否带 /v1。响应开头：%@": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The endpoint did not return a stream. Check that the Base URL includes /v1. The response begins: %@"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "返回的不是流式数据，检查 Base URL 是否带 /v1。响应开头：%@"
-          }
-        }
-      }
-    },
-    "返回的不是聊天接口的回答，检查 Base URL 是否带 /v1。响应开头：%@": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The endpoint did not return a chat completion. Check that the Base URL includes /v1. The response begins: %@"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "返回的不是聊天接口的回答，检查 Base URL 是否带 /v1。响应开头：%@"
-          }
-        }
-      }
-    },
     "（空）": {
       "localizations": {
         "en": {
@@ -10176,6 +10144,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "这组键已经分给了 Wisp 的另一个快捷键，换一组再录。"
+          }
+        }
+      }
+    },
+    "返回的不是流式数据。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The endpoint did not return a stream. "
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "返回的不是流式数据。"
+          }
+        }
+      }
+    },
+    "返回的不是聊天接口的回答。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The endpoint did not return a chat completion. "
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "返回的不是聊天接口的回答。"
+          }
+        }
+      }
+    },
+    "响应开头：%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": " The response begins: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "响应开头：%@"
           }
         }
       }
