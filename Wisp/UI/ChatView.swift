@@ -409,6 +409,14 @@ struct ChatEmptyStateView: View {
         }
     }
 
+    /// 排除的应用什么都不带；这次没截到图（比如没给屏幕录制权限）就不说会附带截图。
+    private var contextNote: String {
+        let excluded = model.packet?.isExcluded == true
+        return Self.contextNote(
+            sendsScreenshot: settings.sendScreenshot && !excluded && model.packet?.hasScreenshot != false,
+            readsPageText: !excluded && settings.responseMode.capturesPageText && settings.captureMode.readsPageText)
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
@@ -424,9 +432,7 @@ struct ChatEmptyStateView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("问点关于「\(appName)」的事")
                         .font(.system(size: 13, weight: .medium))
-                    Text(Self.contextNote(sendsScreenshot: settings.sendScreenshot,
-                                          readsPageText: settings.responseMode.capturesPageText
-                                              && settings.captureMode.readsPageText))
+                    Text(contextNote)
                         .font(DS.meta)
                         .foregroundStyle(.secondary)
                 }

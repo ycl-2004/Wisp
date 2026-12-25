@@ -306,22 +306,4 @@ extension ResponseModeTests {
         excluded.isExcluded = true
         XCTAssertFalse(AssistantModel.isSamePage(excluded, snapshot(bundle: "com.google.Chrome", url: "https://example.com/a")))
     }
-
-    /// Read-only: what this Mac's saved settings resolve to after the change.
-    @MainActor
-    func testReportCurrentSettings() throws {
-        let models = ActiveModels(settings: .shared, state: .shared)
-        let listening = LiveCaptions.shared
-        let lines = [
-            "connection: \(models.baseline.kind.rawValue) · \(models.connectionTitle)",
-            "default model: \(models.baseline.model)",
-            "quick choice: '\(models.choice(for: .quick))' → sends \(models.config(for: .quick).model)",
-            "deep choice: '\(models.choice(for: .deep))' → sends \(models.config(for: .deep).model)",
-            "deep label: \(models.defaultChoiceTitle(for: .deep))",
-            "response mode: \(AppSettings.shared.responseMode.rawValue)",
-            "voice enabled: \(listening.isEnabled), engine: \(listening.engine.rawValue), language: \(listening.locale), captions ask through API: \(listening.asksThroughAPI)",
-            "commands: \(QuickCommandStore.shared.commands.map { "\($0.title)[\($0.mode?.rawValue ?? "current")]" }.joined(separator: ", "))",
-        ]
-        try lines.joined(separator: "\n").write(to: URL(fileURLWithPath: "/private/tmp/wisp-current-settings.txt"), atomically: true, encoding: .utf8)
-    }
 }
