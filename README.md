@@ -376,11 +376,12 @@ specific localization.
 - API keys: stored in the macOS Keychain, outside Wisp's support directory.
 - Screenshots: never written to the conversation JSON. Cloud and Ollama keep
   them in memory; local CLIs may write them to a private per-request temporary
-  directory and remove it when the command ends. A crash can defer cleanup to
-  macOS's temporary-directory maintenance.
-- Optional debug files: when debug capture is enabled, Wisp writes
+  directory and remove it when the command ends or Wisp quits. A crash defers
+  cleanup to the next launch and to macOS's temporary-directory maintenance.
+- Diagnostic files (Debug builds only): with the diagnostic switch on, Wisp writes
   `debug/last-context.json` and `debug/last-screenshot.jpg` under its
-  application-support directory.
+  application-support directory. Turning the switch off deletes them; a Release
+  build ignores the switch and deletes them at launch.
 
 **Network boundary**
 
@@ -417,8 +418,10 @@ specific localization.
 
 **Exclusions are per app, not per site.** The exclusion list takes bundle
 identifiers, so there is currently no way to exempt one URL or domain while
-still using Wisp in that browser. Entire-screen captures always cut out excluded
-apps, plus any apps you check under Settings → Capture → Capture range.
+still using Wisp in that browser. Entire-screen captures and the presentation
+display always leave out excluded apps, plus any apps you check under
+Settings → Capture → Capture range. 1Password, Keychain Access, Apple Passwords
+and Bitwarden are excluded out of the box.
 
 The full policy is in [PRIVACY.md](PRIVACY.md).
 

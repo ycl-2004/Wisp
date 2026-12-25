@@ -23,23 +23,25 @@ The module is named `Wisp`, so test files compile verbatim
 and everything under `Tests/` are copies made by the sync and are git-ignored;
 re-run the sync after any app or test change.
 
-## The closure (22 app files, verbatim)
+## The closure (23 app files, verbatim)
 
 All of `Wisp/LLM` (13), `Wisp/Capture/{BrowserTextExtractor,
 ChromeProfileInspector, ContextPacket, PageTextScript}`,
 `Wisp/Store/{Conversation, ConversationStore}`,
 `Wisp/Listening/CaptionTypes`,
-`Wisp/Support/{AppSettings, OnboardingReadiness}`.
+`Wisp/Support/{AppSettings, OnboardingReadiness}`,
+`Wisp/UI/StreamCoalescer`.
 
 Excluded, with reasons:
 - `KeychainStore` — Security framework (shimmed, below).
 - Everything AppKit/SwiftUI/ScreenCaptureKit — by definition.
 
-Plus two *mechanically extracted* pure-function families, re-extracted
+Plus three *mechanically extracted* pure-function families, re-extracted
 verbatim from the app files on every sync by
 `extract-context-capture.py` (brace-matched, by name — no hand copies):
-`ContextCapture.truncate` + its 4 helpers, and
-`ScreenCapturer.maxLongEdge` / `displayIndex`.
+`ContextCapture.truncate` + its 5 helpers,
+`ScreenCapturer.maxLongEdge` / `displayIndex` / `isCutOut` / `isExceptionWindow`, and
+`ScreenGeometry.activeDisplayIndex`.
 
 ## Shims (all in `Sources/Wisp/HarnessShims.swift`, harness-only)
 
@@ -55,7 +57,8 @@ here, each with its fidelity limit:
 | `UpdateChecker.currentVersion` / `userAgent` | Real one is in an AppKit file | Accessors mirrored byte-for-byte (bundle lookup + "0" fallback); ported tests pin the *callers'* wiring against it |
 | `URLSession.bytes(for:)` | Absent from Linux Foundation | Same shape, backed by a whole-response data task — bytes are not incremental. The provider's loop logic runs verbatim (incl. the URLProtocol-driven priority-retry test) |
 | `ShortcutTriggerMode` / `AdvancedShortcut` | Real ones are in an AppKit/Carbon file | Raw values + Codable fields mirrored exactly (AppSettings treats them opaquely) |
-| `ScreenCapturer.tinyTestJPEG` (extension) | CoreGraphics/ImageIO | Returns minimal JPEG framing bytes; tests only require non-nil |
+| `ScreenCapturer.tinyTestJPEG` (extension) | CoreGraphics/ImageIO | Returns minimal JPEG framing bytes; tests only require non-nil. It is not a decodable image: a real endpoint rejects it, so Test Connection against a live server has to run in the app-hosted tests |
+| `CGDirectDisplayID` (typealias) | CoreGraphics is absent on Linux | Same underlying type (`UInt32`) |
 
 One documented line-drop in the *copied* file only: the sync deletes
 `config.waitsForConnectivity = false` from the Linux copy of
@@ -86,11 +89,9 @@ live in `WispTests` and run in both places.
 
 ## Results
 
-2026-11-18, macOS (Swift 6.4, Xcode 27.2): **254 tests, 0 failures, 6 skipped**
-(three need a real Ollama via `OLLAMA_E2E`; three skip because a real `claude`,
-`codex` and `agy` are installed, which the missing-binary tests would otherwise
-fall back to and run). The Linux run of this layout has not been repeated since
-the restructure.
+2026-12-25, macOS (Swift 6.4.4, Xcode 27.3): **289 tests, 0 failures, 3 skipped**
+(the three need a real Ollama via `OLLAMA_E2E`). The Linux run of this layout has
+not been repeated since the restructure.
 
 ### 2026-11-02, Linux audit VM, Swift 6.2 (historical, previous layout)
 

@@ -2,7 +2,7 @@
 
 
 
-Last updated: 2026-11-26. Applies to Wisp for macOS.
+Last updated: 2026-12-25. Applies to Wisp for macOS.
 
 ## The short version
 
@@ -13,8 +13,9 @@ windows, excluded apps, and apps you hid from entire-screen captures.
 It has no account system, no analytics SDK, no crash-reporting
 SDK, and no automatic background recording. Live captions, once you turn them on,
 continuously listen to everything this Mac plays (a meeting, a video, music) until
-you turn them off. They show in the assistant panel; hiding the panel, locking/sleeping,
-or quitting turns them off. Nothing they hear is written to disk.
+you turn them off. They show in the assistant panel; hiding the panel, locking the screen,
+sleep, the displays turning off, switching to another user, or quitting turns them off.
+Nothing they hear is written to disk.
 
 It is not, however, a fully offline app. **When you use a cloud provider, the
 available page text (depending on capture mode and extraction limits), and a
@@ -29,17 +30,20 @@ understand before pointing it at a page you would not paste into a chat box.
 | Conversation text and page-text snapshots | `~/Library/Application Support/Wisp/conversations.json` |
 | API key | macOS Keychain, service `com.yichenlin.Wisp` |
 | Settings, window positions, island position | `UserDefaults` for `com.yichenlin.Wisp` |
-| Temporary CLI screenshots | A per-request `Wisp-*` directory in the macOS temporary directory, permissions `0700`; removed when the command ends |
-| Optional debug capture | `~/Library/Application Support/Wisp/debug/`, only while that setting is on |
+| Temporary CLI screenshots | A per-request `Wisp-*` directory in the macOS temporary directory, permissions `0700`; removed when the command ends or Wisp quits |
+| Diagnostic capture (Debug builds only) | `~/Library/Application Support/Wisp/debug/`, only while that setting is on |
 
 Screenshots are never written into the conversation file. Cloud and Ollama
 requests keep them in memory. Codex, AGY, and Claude Code write attached
 screenshots into a private temporary working directory because those CLIs take
 image files or file paths. Wisp attempts to delete that whole directory when
-the command succeeds, fails, times out, or is cancelled. A crash or forced
-termination can prevent that cleanup; macOS manages and eventually clears its
-temporary directory. The optional debug setting is separate, is off by default,
-and overwrites a single fixed screenshot file.
+the command succeeds, fails, times out, or is cancelled, and when Wisp quits.
+A crash or forced termination can prevent that cleanup; the next launch removes
+directories left behind for more than a day, and macOS eventually clears its
+temporary directory. The diagnostic setting is separate and exists only in Debug
+builds: it is off by default, overwrites a single fixed screenshot file, and
+turning it off deletes the files. A Release build ignores the setting and
+deletes those files at launch.
 
 `conversations.json` is plain, unencrypted JSON. Wisp restricts its support
 directory to `0700`, including existing installations when accessed. This
@@ -47,7 +51,11 @@ restricts other local accounts, not processes running as you, administrators,
 backup software, or copies made earlier. Page text captured from a
 logged-in page is stored there in full, up to the page-text limit, and is not
 evicted by age — it stays until you delete it. Settings → Data → Delete All Data & Settings removes
-the conversation file, the debug files, and the Keychain entries, and resets settings to defaults.
+the conversation file, the debug files, and the Keychain entries, resets settings to defaults,
+and turns off Launch at Login.
+
+An answer still being written is saved with a mark saying it is incomplete, so
+quitting mid-answer leaves the part that arrived, not an answer that reads as finished.
 
 Conversation and turn counts are limited in Settings → Data (defaults: ten
 conversations, thirty user turns each). These are not strict byte limits: message
@@ -69,9 +77,10 @@ never use the microphone. Settings → Audio chooses who recognizes the speech:
   for how long, is governed by Soniox's own policy and your Soniox account, not by Wisp.
   The key is stored in the macOS Keychain, separate from the chat provider's.
 
-The recognized words stay in memory, and only the last 30 seconds of them: that is the
-longest window a question can attach. No audio, transcript or session file is written,
-and turning captions off discards the words.
+The recognized words stay in memory, and only the last 30 seconds of speech: that is the
+longest window a question can attach. The 30 seconds are counted back from the latest
+recognized word, not from the clock, so a silence does not discard them; newer speech and
+turning captions off do. No audio, transcript or session file is written.
 
 A command set to attach the other side's words (Settings → Commands, for example the
 default Quick Ask and Ask About Screen) sends your question, those words, and a screenshot
@@ -86,6 +95,8 @@ at most once every 8 seconds. Automatic answers leave the input draft untouched.
 
 Hold to ask records the microphone only while its shortcut is held, keeps the words in
 memory, and sends them as a question with the current screen context to the selected model.
+While an answer is being written, or when the end of the sentence was not recognized, the
+words are placed in the input box instead of being sent.
 Wisp discards the recording. Sent text enters chat history in a regular conversation.
 Hold to ask uses the recognizer chosen in
 Settings → Audio: with Soniox selected, your voice is streamed to Soniox while the shortcut
@@ -109,6 +120,11 @@ are hidden from shared screens.
   screenshot, and the recent conversation history go to the Base URL you
   configured. What that service logs, how long it keeps it, and who can read it
   are governed by that service's own policy, not by Wisp.
+  Page text and context captured earlier from an app you have excluded since are
+  not sent again with later questions; they stay in the conversation file until
+  you delete the conversation.
+  A line of your question that is nothing but the path of an existing image file
+  on this Mac (up to four, 20 MB each) attaches that image to the question.
   HTTP sessions use ephemeral storage with no cache, cookies, or stored HTTP
   credentials. Redirects are refused, so configure the final API Base URL.
   Remote endpoints must use HTTPS; HTTP is accepted only for localhost,
@@ -134,6 +150,8 @@ are hidden from shared screens.
   workspace with `--sandbox`. Attached screenshots are written there for AGY
   to read, and Wisp deletes the directory when the command ends. AGY's own
   account, network use, and server-side logging are outside Wisp's control.
+  **`--sandbox` does not limit what AGY can read** (checked with agy 1.6.4): like
+  Codex, it can read any file your macOS account can read.
 - **Claude Code CLI.** Wisp starts the local `claude` process in a private
   temporary workspace with `--restricted`, exposes only the `Read` tool, and
   disables local session history with `--no-session-persistence`. Attached
@@ -147,8 +165,9 @@ are hidden from shared screens.
   installed automatically. Turn it off and no request is made.
   This setting now defaults to off; existing saved choices are preserved.
 
-Opening Ollama settings probes its configured endpoint for models. Opening AGY
-settings can launch model discovery. Connection tests also contact the chosen
+Opening Ollama settings probes its configured endpoint for models. With AGY
+selected, showing the model menu or the model settings runs `agy models` to list
+its models, at most once a minute. Connection tests also contact the chosen
 provider (API tests use a generated solid-color image, not your screen).
 Clicking links opens their destinations in your browser. Wisp does not
 automatically download remote Markdown images when rendering an answer.
@@ -159,6 +178,11 @@ observable locally. Codex receives its prompt on stdin, but uses the user's
 CLI configuration. Wisp's temporary-directory cleanup and session flags do
 not guarantee the absence of CLI logs, hooks, integrations, or extra network
 traffic. Use direct API mode when this wider boundary is unacceptable.
+
+The CLIs run as child processes of Wisp. When one of them reads a folder macOS
+protects (Desktop, Documents, Downloads), the permission prompt names Wisp, and
+the choice is recorded for Wisp. Quitting Wisp or stopping an answer stops the
+CLI process it started.
 
 There is nothing else. No telemetry, no analytics, no crash reporting, no
 sync service, no account.
@@ -179,7 +203,11 @@ The extraction script reads the page once and returns; it does not scroll the pa
 any object behind in it, so a virtual-scrolling document (Feishu, Notion) may yield only what
 is rendered. Wisp reads Chromium profile preferences only to check the
 Apple-Events setting; it does not write Wisp data into the browser profile,
-history, or cache.
+history, or cache. Recent macOS versions can refuse that read without asking;
+Settings → Capture then says the browser's settings could not be read.
+
+Opening Wisp again from Finder, Launchpad or Spotlight while it is running
+shows the panel aimed at the app whose window is frontmost behind it.
 
 Invocation captures an image before showing the panel. Page extraction waits
 until Send, except explicit Refresh also reads text. Switching apps updates
@@ -193,9 +221,10 @@ requires the additional `WISP_DIAGNOSTICS` compilation flag.
 
 ## Excluding things
 
-Settings → Capture → Excluded apps takes bundle identifiers.
-Excluded apps are never captured and never scripted. Three password managers
-are excluded out of the box.
+Settings → Capture → Excluded apps takes bundle identifiers, or an app picked
+from the ones running. Excluded apps are never captured and never scripted.
+1Password, Keychain Access, Apple Passwords and Bitwarden are excluded out of
+the box.
 
 An entire-screen capture includes every other window on that display. Excluded
 apps are always cut out of it. When Capture range is Entire screen, Settings →
@@ -204,6 +233,8 @@ captures. That list only affects entire-screen captures. With Current window, a
 checked app is still captured when it is the app in front; exclude it instead
 if it must never be read. The choice is per app rather than per window, because
 window identifiers change whenever a window is reopened.
+Excluded apps and apps hidden from entire-screen captures are also left out of
+the presentation display.
 
 **This exclusion is per application, not per site.** There is currently no way
 to exclude a particular URL or domain while still using Wisp in that browser.
@@ -211,7 +242,7 @@ If you do not want a specific page read, do not summon Wisp on it.
 
 ## Keeping Wisp out of your screen shares
 
-For an entire-display meeting share, start the presentation display in Settings → Privacy, then select **Wisp Presentation** as the meeting's screen source. Wisp captures the regular applications on the main display using a ScreenCaptureKit application include-list that omits Wisp. It draws those frames onto a separate extended display. The source menu bar and Dock are omitted. Frames stay in memory on the Mac, and this stream captures no audio. Starting the display does not start a meeting or transmit frames over the network. End the meeting share before disconnecting the display.
+For an entire-display meeting share, start the presentation display in Settings → Privacy, then select **Wisp Presentation** as the meeting's screen source. Wisp captures the regular applications on the main display using a ScreenCaptureKit application include-list that omits Wisp, excluded apps, and apps hidden from entire-screen captures; a change to those lists reaches the display within about two seconds. It draws those frames onto a separate extended display. The source menu bar and Dock are omitted. Frames stay in memory on the Mac, and this stream captures no audio. Starting the display does not start a meeting or transmit frames over the network. End the meeting share before disconnecting the display.
 
 The virtual monitor uses an undocumented CoreGraphics interface checked at runtime. If creation fails, Wisp reports the failure. If the capture stream stops with the extended monitor still available, its output is cleared. A conferencing app controls how it handles a disconnected monitor.
 
@@ -244,7 +275,10 @@ for the tested configurations and remaining gaps.
   enabled in that browser, per profile.
 - **Accessibility** — only when the enhanced shortcut mode is selected, to
   observe Shift, Globe/Fn, modifier-only, or double-/triple-tap key events while
-  another app is active. The standard Carbon shortcut does not need this access.
+  another app is active. In that mode the listener also receives mouse-button and
+  scroll-wheel events, only to tell a tap from a modifier held for a click or a
+  scroll; it records none of them. The standard Carbon shortcut does not need
+  this access.
 - **Network client** — to reach your configured endpoint, a remote Ollama, and
   the optional update check.
 

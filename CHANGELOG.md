@@ -1,5 +1,89 @@
 # Wisp release notes
 
+## Unreleased
+
+### Added
+
+- Questions can be copied like answers. A long error opens in full with a copy button.
+- Settings → Capture can exclude an app picked from the ones running, without first
+  summoning Wisp over it.
+- The history list opens on its search field with the most recently used conversation
+  first. Esc closes the list before the panel.
+- Recording a shortcut refuses keys another Wisp shortcut already uses.
+
+### Changed
+
+- Apple Passwords and Bitwarden join the apps excluded out of the box. They are added once
+  to an edited list as well.
+- The empty conversation says what sending will attach: it follows the screenshot switch,
+  the response mode, the capture mode, and whether the app in front is excluded.
+- Context captured from an app excluded since is no longer sent with later questions. The
+  questions and answers stay.
+- Captions and Hold to Ask also stop when the screen locks, the displays turn off, or
+  another user takes over the session.
+- Streamed text reaches the screen about 25 times a second, and the conversation is saved
+  every 3 seconds while an answer is written.
+
+### Fixed
+
+- Answers: an answer in progress is saved with the "incomplete" mark, so quitting or a
+  crash no longer leaves half an answer that reads as finished or a bubble that thinks
+  forever. Stopping captions stops the answer being generated for the caption
+  conversation. Answers over 40,000 characters keep their formatting. Table separators
+  with one or two dashes render. Redrawing during a streamed answer no longer wipes an
+  input method's composition.
+- Hold to Ask: words spoken while an answer is being written go to the input box instead
+  of being discarded. A sentence whose ending was not recognized waits in the input box
+  instead of being sent. Releasing before the microphone is ready says so.
+- Enhanced shortcuts: a modifier used to click or scroll, or held for more than half a
+  second, is not a tap. Key chords keep the modifiers held at key-down, so the release
+  order no longer changes what is matched or recorded. The standard shortcut keeps working
+  until an enhanced key is recorded and Accessibility is granted, and the island, the menu
+  and Settings show the shortcut that actually works.
+- Commands: the default commands keep their shortcuts across launches. Shortcut records
+  that belong to no command are removed.
+- Panel: the collapsed panel no longer cuts off the input box when a notice row is shown.
+  A dragged height survives collapsing and restarting, and a panel pushed down to fit
+  returns to the edge you chose. A position remembered on the presentation display no
+  longer puts the panel or the island under its cover.
+- Opening Wisp again from Finder, Launchpad or Spotlight aims the panel at the app behind
+  it instead of "Unknown app" with no screenshot.
+- Screen sharing: the presentation display leaves out excluded apps and apps hidden from
+  entire-screen captures. Entire-screen captures cut those apps by application, so a
+  window opened just before the capture stays out.
+- API: a timeout or disconnect after text arrived is reported as a cut answer, not as
+  being offline. A reply that is a web page or another API points at the Base URL, 404 and
+  redirects mention `/v1`, and 403 keeps the server's message. Test Connection accepts a
+  gateway that answers with an event stream. A slow Ollama is no longer called "not
+  running". Errors that say to check the Base URL offer Open Settings.
+- Agent CLIs: stray or half-written output lines are skipped and a run is judged by its
+  stop reason, exit status and output, the same way for all three CLIs. Timeouts carry the
+  CLI's last output. Quitting stops running CLI processes and deletes their temporary
+  directories.
+- Prompt: titles, URLs, selected text and page text can no longer close the context block
+  or speak as the user. Selected text has the same length limit as page text.
+- Settings: the Capture page says when macOS refused to let Wisp read a browser's
+  settings, instead of "no Chromium profile". The two switches on the Privacy page can be
+  operated with VoiceOver and Voice Control. A model switched elsewhere updates the custom
+  model fields. A connection test whose settings changed while it ran is discarded. The
+  first-run page shows the enhanced shortcut in use.
+- Data: Delete All Data & Settings also turns off Launch at Login. Release builds ignore
+  the diagnostic-file switch left on by a Debug build and delete its files at launch.
+- English: counts use the singular for one, and the notch pill's "generating" text is
+  translated.
+
+### Documentation
+
+- `PRIVACY.md`: when captions stop, what the 30-second caption window counts, the default
+  exclusion list, what the presentation display leaves out, how CLI temporary directories
+  are cleaned up, that AGY's `--sandbox` does not limit reads, that a folder permission
+  prompt caused by a CLI names Wisp, and what the enhanced shortcut listener receives.
+
+### Tests
+
+- Unit tests no longer launch the installed `agy`, write this Mac's settings to
+  `/private/tmp`, or leave fake-server directories in the temporary folder.
+
 ## 0.5.1 — 2026-11-27
 
 ### Fixed
