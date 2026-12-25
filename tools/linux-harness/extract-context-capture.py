@@ -3,7 +3,8 @@
 files and wraps them in their real type names for the harness:
 
   ContextCapture.swift  -> truncate + omissionMarker + snapBackward/snapForward/tailSample/headSample
-  ScreenCapturer.swift  -> maxLongEdge + displayIndex
+  ScreenCapturer.swift  -> maxLongEdge + displayIndex + isCutOut + isExceptionWindow
+  ScreenGeometry.swift  -> activeDisplayIndex
 
 Extraction is mechanical (brace-matched, by function name) and runs on
 every sync, so the harness always tests the app's current code — there is
@@ -19,7 +20,11 @@ JOBS = [
     ("../../Wisp/Capture/ScreenCapturer.swift",
      "Sources/Wisp/ScreenCapturerExtract.swift",
      "ScreenCapturer",
-     ["maxLongEdge", "displayIndex"]),
+     ["maxLongEdge", "displayIndex", "isCutOut", "isExceptionWindow"]),
+    ("../../Wisp/Support/ScreenGeometry.swift",
+     "Sources/Wisp/ScreenGeometryExtract.swift",
+     "ScreenGeometry",
+     ["activeDisplayIndex"]),
 ]
 
 def extract(lines, name, source):

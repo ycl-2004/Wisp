@@ -4,7 +4,7 @@ import ScreenCaptureKit
 import UniformTypeIdentifiers
 
 /// 用 ScreenCaptureKit 截取指定进程的前台窗口，或它所在的整块屏幕。
-/// Wisp 自己的窗口一律不入镜：按窗口编号挖一次，再按 bundle id 挖一次。
+/// Wisp 自己的窗口一律不入镜：整屏时按应用挖一次，再按窗口编号补一次。
 enum ScreenCapturer {
 
     struct Shot {
@@ -39,7 +39,7 @@ enum ScreenCapturer {
     /// 截取 pid 对应应用最前面的那个窗口；`scope` 为 `.screen` 时截那个窗口所在的整块屏幕。
     /// `titleHint` 是浏览器 AppleScript 返回的当前分页标题：多窗口、多配置文件时用它锁定同一个窗口，
     /// 否则截图和整页文字可能来自两个不同的窗口。
-    /// `hiddenBundleIDs` 只在截整屏时生效：这些应用的窗口会从画面里挖掉。
+    /// `hiddenBundleIDs` 只在截整屏时生效：这些应用会从画面里挖掉。
     static func capture(pid: pid_t,
                         excludingWindowIDs: [CGWindowID],
                         titleHint: String? = nil,
@@ -106,13 +106,8 @@ enum ScreenCapturer {
             // 选了整屏，或者找不到窗口只能退回整屏。两种情况都要把不该入镜的挖掉。
             // 这个过滤只作用于 Wisp 自己这次截图，不影响浏览器或其他录屏进程的捕获流。
             let display = availableDisplays[index]
-            let ownBundleID = Bundle.main.bundleIdentifier
-            let excluded = content.windows.filter { window in
-                if excludingWindowIDs.contains(window.windowID) { return true }
-                guard let bundleID = window.owningApplication?.bundleIdentifier else { return false }
-                return bundleID == ownBundleID || hiddenBundleIDs.contains(bundleID)
-            }
-            filter = SCContentFilter(display: display, excludingWindows: excluded)
+            filter = await displayFilter(display, content: content, excludingWindowIDs: excludingWindowIDs,
+                                         hiddenBundleIDs: hiddenBundleIDs)
             sourceSize = CGSize(width: display.width, height: display.height)
             shotScope = .screen
         } else {
@@ -139,6 +134,39 @@ enum ScreenCapturer {
         } catch {
             return .failure(.failed(error.localizedDescription))
         }
+    }
+
+    /// 整屏的过滤按应用挖，不按查到的窗口挖：查询和出图之间，这些应用新弹出的窗口也进不了画面。
+    private static func displayFilter(_ display: SCDisplay, content: SCShareableContent,
+                                      excludingWindowIDs: [CGWindowID],
+                                      hiddenBundleIDs: Set<String>) async -> SCContentFilter {
+        // 只查屏上窗口的清单里可能没有此刻一个窗口都没开的应用，另查一份全的；查不到就用手上这份。
+        let everything = try? await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false)
+        let ownBundleID = Bundle.main.bundleIdentifier
+        let apps = (everything ?? content).applications.filter {
+            isCutOut(bundleID: $0.bundleIdentifier, ownBundleID: ownBundleID, hidden: hiddenBundleIDs)
+        }
+        let cutPIDs = Set(apps.map(\.processID))
+        let windows = content.windows.filter { window in
+            isExceptionWindow(ownerPID: window.owningApplication?.processID, cutPIDs: cutPIDs,
+                              mustCut: excludingWindowIDs.contains(window.windowID)
+                                  || isCutOut(bundleID: window.owningApplication?.bundleIdentifier,
+                                              ownBundleID: ownBundleID, hidden: hiddenBundleIDs))
+        }
+        return SCContentFilter(display: display, excludingApplications: apps, exceptingWindows: windows)
+    }
+
+    /// 整屏画面（整屏截图和演示屏）里要不要挖掉这个应用：Wisp 自己，和调用方给的名单。
+    static func isCutOut(bundleID: String?, ownBundleID: String?, hidden: Set<String>) -> Bool {
+        guard let bundleID else { return false }
+        return bundleID == ownBundleID || hidden.contains(bundleID)
+    }
+
+    /// 按应用挖掉之后还要单独挖哪些窗口。SCK 的「例外窗口」在这种过滤里是反着算的：
+    /// 属于已挖掉应用的会被放回画面，其余的才从画面里拿掉。
+    static func isExceptionWindow(ownerPID: pid_t?, cutPIDs: Set<pid_t>, mustCut: Bool) -> Bool {
+        if let ownerPID, cutPIDs.contains(ownerPID) { return false }
+        return mustCut
     }
 
     /// 截整屏时截哪一块：焦点窗口占得最多的那块；没有窗口就看指针在哪块；都不行用第一块。

@@ -40,6 +40,56 @@ final class CaptureScopeTests: XCTestCase {
         XCTAssertFalse(settings.isExcluded(bundleID: "test.chat"))
     }
 
+    private func isolatedDefaults() throws -> UserDefaults {
+        let suiteName = "WispTests.CaptureScope.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        addTeardownBlock { UserDefaults(suiteName: suiteName)?.removePersistentDomain(forName: suiteName) }
+        return defaults
+    }
+
+    /// 整屏截图和演示屏共用这一条：Wisp 自己、排除的应用、整屏隐藏的应用都不进画面。
+    func testWholeScreenImagesCutOutWispAndBothAppLists() throws {
+        let settings = AppSettings(defaults: try isolatedDefaults())
+        settings.excludedBundleIDs = ["test.password"]
+        settings.screenHiddenBundleIDs = ["test.chat"]
+        let shown = ["test.wisp", "test.password", "test.chat", "test.editor"].filter {
+            !ScreenCapturer.isCutOut(bundleID: $0, ownBundleID: "test.wisp",
+                                     hidden: settings.screenCaptureHiddenBundleIDs)
+        }
+        XCTAssertEqual(shown, ["test.editor"])
+        XCTAssertFalse(ScreenCapturer.isCutOut(bundleID: nil, ownBundleID: nil, hidden: ["test.chat"]))
+    }
+
+    /// 按应用挖掉之后的「例外窗口」是反着算的：把已挖掉应用的窗口写进去，等于放回画面。
+    func testExceptionWindowsNeverBringBackACutOutApp() {
+        let cut: Set<pid_t> = [10]
+        XCTAssertFalse(ScreenCapturer.isExceptionWindow(ownerPID: 10, cutPIDs: cut, mustCut: true))
+        XCTAssertTrue(ScreenCapturer.isExceptionWindow(ownerPID: 11, cutPIDs: cut, mustCut: true))
+        XCTAssertTrue(ScreenCapturer.isExceptionWindow(ownerPID: nil, cutPIDs: cut, mustCut: true))
+        XCTAssertFalse(ScreenCapturer.isExceptionWindow(ownerPID: 11, cutPIDs: cut, mustCut: false))
+    }
+
+    /// 演示屏盖着黑色输出层，选屏不能落在上面：指针滑进去、它成了系统主屏都一样。
+    func testActiveScreenSkipsThePresentationDisplay() {
+        let displays = [
+            (id: UInt32(1), frame: CGRect(x: 0, y: 0, width: 1512, height: 982)),
+            (id: UInt32(2), frame: CGRect(x: 1512, y: 0, width: 1920, height: 1080)),
+            (id: UInt32(9), frame: CGRect(x: 3432, y: 0, width: 1920, height: 1080)),
+        ]
+        func pick(_ x: CGFloat, main: UInt32?, hidden: UInt32?) -> Int? {
+            ScreenGeometry.activeDisplayIndex(mouse: CGPoint(x: x, y: 100), displays: displays,
+                                              mainID: main, hiddenID: hidden)
+        }
+        let onExternal: CGFloat = 2000, onPresentation: CGFloat = 4000, offscreen: CGFloat = -500
+        XCTAssertEqual(pick(onExternal, main: 1, hidden: 9), 1)
+        XCTAssertEqual(pick(onPresentation, main: 2, hidden: 9), 1)
+        XCTAssertEqual(pick(onPresentation, main: 9, hidden: 9), 0)
+        XCTAssertEqual(pick(onPresentation, main: 1, hidden: nil), 2)
+        XCTAssertEqual(pick(offscreen, main: nil, hidden: nil), 0)
+        XCTAssertNil(ScreenGeometry.activeDisplayIndex(mouse: .zero, displays: [displays[2]],
+                                                       mainID: 9, hiddenID: 9))
+    }
+
     func testPromptSaysWhenTheScreenshotIsTheWholeScreen() throws {
         var packet = ContextPacket(appName: "FocusApp", bundleID: "test.focus")
         packet.windowTitle = "Notes"

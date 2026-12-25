@@ -12,10 +12,33 @@ enum ScreenGeometry {
         var height: CGFloat { rect?.height ?? screen.frame.maxY - screen.visibleFrame.maxY }
     }
 
-    /// 鼠标所在的屏幕，找不到就用主屏。
+    /// 鼠标所在的屏幕，找不到就用主屏。演示屏整块盖着黑色输出层，落在上面的窗口看不见，所以不算。
     static var activeScreen: NSScreen? {
-        let mouse = NSEvent.mouseLocation
-        return NSScreen.screens.first { $0.frame.contains(mouse) } ?? NSScreen.main
+        let screens = NSScreen.screens
+        return activeDisplayIndex(mouse: NSEvent.mouseLocation,
+                                  displays: screens.map { (displayID(of: $0), $0.frame) },
+                                  mainID: NSScreen.main.map(displayID(of:)),
+                                  hiddenID: PresentationDisplay.activeVirtualDisplayID)
+            .map { screens[$0] }
+    }
+
+    /// `activeScreen` 的判定：指针所在的，其次系统主屏，再次第一块；`hiddenID` 一概不选。
+    static func activeDisplayIndex(mouse: CGPoint, displays: [(id: CGDirectDisplayID, frame: CGRect)],
+                                   mainID: CGDirectDisplayID?, hiddenID: CGDirectDisplayID?) -> Int? {
+        let usable = displays.indices.filter { displays[$0].id != hiddenID }
+        return usable.first { displays[$0].frame.contains(mouse) }
+            ?? usable.first { displays[$0].id == mainID }
+            ?? usable.first
+    }
+
+    /// 能放 Wisp 窗口的屏幕：不含演示屏。
+    static var usableScreens: [NSScreen] {
+        NSScreen.screens.filter { displayID(of: $0) != PresentationDisplay.activeVirtualDisplayID }
+    }
+
+    static func displayID(of screen: NSScreen) -> CGDirectDisplayID {
+        (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value
+            ?? kCGNullDirectDisplay
     }
 
     static func notch(on screen: NSScreen) -> Notch {

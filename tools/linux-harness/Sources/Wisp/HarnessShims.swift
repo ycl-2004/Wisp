@@ -11,6 +11,9 @@ import Foundation
 /// import only Foundation (on macOS that suffices). An @_exported import in
 /// one file of a module makes the symbols available module-wide.
 @_exported import FoundationNetworking
+
+// CoreGraphics is absent on Linux; the extracted screen-picking helper names this type.
+typealias CGDirectDisplayID = UInt32
 #endif
 
 // MARK: - Combine (absent from Linux Foundation)

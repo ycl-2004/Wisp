@@ -144,7 +144,7 @@ final class PresentationDisplay: NSObject, ObservableObject, SCStreamOutput, SCS
 
     private var outputScreen: NSScreen? {
         guard let id = monitor?.displayID else { return nil }
-        return NSScreen.screens.first { ($0.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value == id }
+        return NSScreen.screens.first { ScreenGeometry.displayID(of: $0) == id }
     }
 
     private var layoutIsValid: Bool {
@@ -169,10 +169,15 @@ final class PresentationDisplay: NSObject, ObservableObject, SCStreamOutput, SCS
         output.setFrame(screen.frame, display: true)
     }
 
+    /// 进会议画面的应用：和整屏截图同一条规则，排除的应用和整屏隐藏的应用不送上去。
+    /// 每一轮都重读设置，演示屏开着时改名单，下一轮就生效。
     private func presentationApps(_ content: SCShareableContent) -> [SCRunningApplication] {
         let ownPID = ProcessInfo.processInfo.processIdentifier
+        let hidden = AppSettings.shared.screenCaptureHiddenBundleIDs
         return content.applications.filter { app in
-            app.processID != ownPID && app.bundleIdentifier != Bundle.main.bundleIdentifier
+            app.processID != ownPID
+                && !ScreenCapturer.isCutOut(bundleID: app.bundleIdentifier,
+                                            ownBundleID: Bundle.main.bundleIdentifier, hidden: hidden)
                 && NSRunningApplication(processIdentifier: app.processID)?.activationPolicy == .regular
         }
     }
