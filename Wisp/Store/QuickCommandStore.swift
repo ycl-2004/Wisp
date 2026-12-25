@@ -18,12 +18,24 @@ struct QuickCommand: Codable, Identifiable, Equatable {
 
     var attachedSeconds: Int { min(max(transcriptSeconds ?? 0, 0), Int(CaptionBuffer.retention)) }
 
+    /// Every command's stored shortcut name starts with this, which is also how leftovers are found.
+    private static let shortcutPrefix = "quickCommand"
+
     /// No dot: KeyboardShortcuts 3 reserves it, because the name doubles as an observation key path.
-    var shortcutName: KeyboardShortcuts.Name { .init("quickCommand-" + id.uuidString) }
+    var shortcutName: KeyboardShortcuts.Name { .init(Self.shortcutPrefix + "-" + id.uuidString) }
 
     /// The name shortcuts were recorded under before KeyboardShortcuts 3, read once at launch by
     /// `QuickCommandStore.migrateLegacyShortcutNames()`.
-    var legacyShortcutName: KeyboardShortcuts.Name { .init(rawValue: "quickCommand." + id.uuidString)! }
+    var legacyShortcutName: KeyboardShortcuts.Name {
+        .init(rawValue: Self.shortcutPrefix + "." + id.uuidString)!
+    }
+
+    /// Stored names (current or dotted) that belong to quick commands but to none of `commands`.
+    static func orphanedShortcutNames(among stored: Set<KeyboardShortcuts.Name>,
+                                      keeping commands: [QuickCommand]) -> Set<KeyboardShortcuts.Name> {
+        let current = Set(commands.map(\.shortcutName.rawValue))
+        return stored.filter { $0.rawValue.hasPrefix(shortcutPrefix) && !current.contains($0.rawValue) }
+    }
 
     /// The mode's own symbol, so the list already says how the command will answer.
     var symbol: String { attachedSeconds > 0 ? "captions.bubble" : mode?.symbol ?? "sparkles" }
@@ -83,6 +95,10 @@ struct QuickCommand: Codable, Identifiable, Equatable {
 final class QuickCommandStore: ObservableObject {
     static let shared = QuickCommandStore()
     static let key = AppSettings.quickCommandsKey
+    /// 前两条字幕指令默认的 ⌃⌥A 和 ⌃⌥D。
+    private static let captionShortcuts: [KeyboardShortcuts.Shortcut] = [
+        .init(.a, modifiers: [.control, .option]), .init(.d, modifiers: [.control, .option]),
+    ]
 
     @Published var commands: [QuickCommand] {
         didSet {
@@ -108,7 +124,8 @@ final class QuickCommandStore: ObservableObject {
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        if let data = defaults.data(forKey: Self.key) {
+        let data = defaults.data(forKey: Self.key)
+        if let data {
             if let saved = try? JSONDecoder().decode([QuickCommand].self, from: data) {
                 commands = saved
             } else {
@@ -120,6 +137,9 @@ final class QuickCommandStore: ObservableObject {
         }
         migrateLegacyShortcutNames()
         seedCaptionCommands()
+        // 默认指令每生成一次换一批 id，而快捷键按 id 记：第一次用上就得落盘（init 里赋值不触发 didSet）。
+        if data == nil { save() }
+        repairShortcuts(isNewList: data == nil)
     }
 
     /// Commands saved before captions existed get the two caption commands once, in front.
@@ -145,13 +165,28 @@ final class QuickCommandStore: ObservableObject {
     /// The first two caption commands take `preferred` keys, else ⌃⌥A and ⌃⌥D, unless the user has
     /// already recorded something for them.
     private func assignCaptionShortcuts(preferring preferred: [KeyboardShortcuts.Shortcut?] = []) {
-        let fallbacks: [KeyboardShortcuts.Shortcut] = [.init(.a, modifiers: [.control, .option]),
-                                                       .init(.d, modifiers: [.control, .option])]
         let captionCommands = commands.filter { $0.attachedSeconds > 0 }.prefix(2)
         for (index, command) in captionCommands.enumerated()
         where KeyboardShortcuts.getShortcut(for: command.shortcutName) == nil {
-            let shortcut = (preferred.indices.contains(index) ? preferred[index] : nil) ?? fallbacks[index]
+            let shortcut = (preferred.indices.contains(index) ? preferred[index] : nil)
+                ?? Self.captionShortcuts[index]
             KeyboardShortcuts.setShortcut(shortcut, for: command.shortcutName)
+        }
+    }
+
+    /// 默认指令从前不落盘时，每次启动换一批 id，⌃⌥A / ⌃⌥D 留在了旧 id 名下。列表是新建的、
+    /// 或认得出这种残留时把字幕指令的空位补上（用户自己清掉的不会再填回来），然后清掉无主记录。
+    private func repairShortcuts(isNewList: Bool) {
+        guard defaults == .standard, !loadFailed else { return }
+        let stranded = QuickCommand.orphanedShortcutNames(among: KeyboardShortcuts.storedNames, keeping: commands)
+            .compactMap { KeyboardShortcuts.getShortcut(for: $0) }
+        if isNewList || stranded.contains(where: Self.captionShortcuts.contains) { assignCaptionShortcuts() }
+        removeOrphanedShortcuts()
+    }
+
+    private func removeOrphanedShortcuts() {
+        for name in QuickCommand.orphanedShortcutNames(among: KeyboardShortcuts.storedNames, keeping: commands) {
+            KeyboardShortcuts.setShortcut(nil, for: name)
         }
     }
 
@@ -188,7 +223,10 @@ final class QuickCommandStore: ObservableObject {
         defaults.set(true, forKey: AppSettings.captionCommandsSeededKey)
         KeyboardShortcuts.reset(commands.map(\.shortcutName))
         commands = QuickCommand.defaults
-        if defaults == .standard { assignCaptionShortcuts() }
+        guard defaults == .standard else { return }
+        // 「清除数据」走的也是这里：解不开的旧列表、早先留下的记录一并清掉。
+        removeOrphanedShortcuts()
+        assignCaptionShortcuts()
     }
 
     /// Each command's shortcut runs it from any app. A name's handler is

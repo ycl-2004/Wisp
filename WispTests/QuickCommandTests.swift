@@ -62,6 +62,34 @@ final class QuickCommandTests: XCTestCase {
         XCTAssertNil(KeyboardShortcuts.getShortcut(for: command.legacyShortcutName))
     }
 
+    /// Default commands get new ids each time they are generated, and shortcuts are recorded by id,
+    /// so the list has to be saved the first time it is used.
+    @MainActor
+    func testDefaultCommandsKeepTheirIDsAcrossLaunches() throws {
+        // A first launch, and a list that was never saved although the caption commands were seeded.
+        for alreadySeeded in [false, true] {
+            let suite = "wisp-command-ids-\(UUID().uuidString)"
+            let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+            defer { defaults.removePersistentDomain(forName: suite) }
+            defaults.set(alreadySeeded, forKey: AppSettings.captionCommandsSeededKey)
+
+            let first = QuickCommandStore(defaults: defaults).commands
+            XCTAssertEqual(QuickCommandStore(defaults: defaults).commands.map(\.id), first.map(\.id),
+                           "seeded before: \(alreadySeeded)")
+        }
+    }
+
+    func testOrphanedShortcutNamesAreTheOnesNoCommandOwns() throws {
+        let kept = QuickCommand(title: "Kept", prompt: "Ask")
+        let gone = QuickCommand(title: "Gone", prompt: "Ask")
+        let other = try XCTUnwrap(KeyboardShortcuts.Name(rawValue: "toggleAssistant"))
+        let stored: Set = [kept.shortcutName, kept.legacyShortcutName,
+                           gone.shortcutName, gone.legacyShortcutName, other]
+
+        XCTAssertEqual(QuickCommand.orphanedShortcutNames(among: stored, keeping: [kept]),
+                       [kept.legacyShortcutName, gone.shortcutName, gone.legacyShortcutName])
+    }
+
     func testUnnamedCommandsRemainDiscoverable() {
         XCTAssertFalse(QuickCommand(title: " \n ", prompt: "Ask").displayTitle.isEmpty)
         XCTAssertEqual(QuickCommand(title: "  Translate  ", prompt: "Ask").displayTitle, "Translate")
