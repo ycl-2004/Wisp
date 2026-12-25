@@ -228,6 +228,213 @@ final class Round6FakeCloudTests: XCTestCase {
         XCTAssertEqual(chunks, [])
     }
 
+    // MARK: - 2xx that is not a chat answer (usually a Base URL missing /v1)
+
+    func testHTMLPageWith200IsReportedAsNotStreaming() async {
+        let page = "<!DOCTYPE html>\n<html><head><title>gateway console</title></head></html>\n"
+        Round6StubProtocol.script = .init(chunks: [Data(page.utf8)])
+        let (chunks, error) = await collect(provider(), config())
+        XCTAssertEqual(chunks, [])
+        guard case ProviderError.notStreaming(let head)? = error as? ProviderError else {
+            return XCTFail("expected .notStreaming, got \(String(describing: error))")
+        }
+        XCTAssertTrue(head.hasPrefix("<!DOCTYPE html>"), head)
+        XCTAssertTrue(error?.localizedDescription.contains("/v1") == true)
+    }
+
+    func testEmptyBodyWith200IsReportedAsNotStreaming() async {
+        Round6StubProtocol.script = .init(chunks: [])
+        let (_, error) = await collect(provider(), config())
+        guard case ProviderError.notStreaming? = error as? ProviderError else {
+            return XCTFail("expected .notStreaming, got \(String(describing: error))")
+        }
+    }
+
+    func testErrorObjectWith200CarriesTheServerMessage() async {
+        Round6StubProtocol.script = .init(chunks: [Data(#"{"error":{"message":"unknown route"}}"#.utf8)])
+        let (_, error) = await collect(provider(), config())
+        guard case ProviderError.http(let code, let message)? = error as? ProviderError else {
+            return XCTFail("expected .http, got \(String(describing: error))")
+        }
+        XCTAssertEqual(code, 200)
+        XCTAssertEqual(message, "unknown route")
+    }
+
+    func testStreamOfOnlyKeepAliveCommentsIsInterruptedNotMisconfigured() async {
+        Round6StubProtocol.script = .init(chunks: [Data(": keep-alive\n\n: keep-alive\n\n".utf8)])
+        let (_, error) = await collect(provider(), config())
+        guard case ProviderError.incompleteStream? = error as? ProviderError else {
+            return XCTFail("expected .incompleteStream, got \(String(describing: error))")
+        }
+    }
+
+    private func validationError() async -> Error? {
+        do {
+            try await provider().validate(config: config())
+            return nil
+        } catch {
+            return error
+        }
+    }
+
+    func testValidateRejectsA2xxThatIsNotAChatAnswer() async {
+        for body in ["<!DOCTYPE html><html>console</html>", "", "{}", #"{"choices":[]}"#, #"{"data":[]}"#] {
+            Round6StubProtocol.script = .init(chunks: [Data(body.utf8)])
+            let error = await validationError()
+            guard case ProviderError.notChatResponse? = error as? ProviderError else {
+                XCTFail("body \(body): expected .notChatResponse, got \(String(describing: error))")
+                continue
+            }
+        }
+        Round6StubProtocol.script = .init(chunks: [Data(#"{"error":{"message":"no such model"}}"#.utf8)])
+        let error = await validationError()
+        guard case ProviderError.http(let code, let message)? = error as? ProviderError else {
+            return XCTFail("expected .http, got \(String(describing: error))")
+        }
+        XCTAssertEqual(code, 200)
+        XCTAssertEqual(message, "no such model")
+    }
+
+    func testValidateAcceptsAChatAnswerCutShortByTheProbeLimit() async {
+        let body = #"{"choices":[{"index":0,"message":{"role":"assistant","content":""},"finish_reason":"length"}]}"#
+        Round6StubProtocol.script = .init(chunks: [Data(body.utf8)])
+        let error = await validationError()
+        XCTAssertNil(error)
+    }
+
+    func testForbiddenKeepsTheStatusAndTheServerMessage() async {
+        Round6StubProtocol.script = .init(
+            status: 403,
+            chunks: [Data(#"{"error":{"message":"Country, region, or territory not supported"}}"#.utf8)])
+        let (_, streamError) = await collect(provider(), config())
+        for error in [streamError, await validationError()] {
+            guard case ProviderError.http(let code, let message)? = error as? ProviderError else {
+                XCTFail("expected .http, got \(String(describing: error))")
+                continue
+            }
+            XCTAssertEqual(code, 403)
+            XCTAssertEqual(message, "Country, region, or territory not supported")
+        }
+    }
+
+    func testNotFoundAndRedirectsPointAtTheBaseURL() {
+        for status in [301, 302, 307, 404] {
+            guard case .http(let code, let message) = OpenAICompatibleProvider.mapError(
+                status: status, data: Data(#"{"error":{"message":"nope"}}"#.utf8)) else {
+                XCTFail("HTTP \(status) should map to .http")
+                continue
+            }
+            XCTAssertEqual(code, status)
+            XCTAssertTrue(message.hasPrefix("nope"), message)
+            XCTAssertTrue(message.contains("/v1"), message)
+        }
+        guard case .http(_, let message) = OpenAICompatibleProvider.mapError(
+            status: 500, data: Data(#"{"error":{"message":"nope"}}"#.utf8)) else {
+            return XCTFail("HTTP 500 should map to .http")
+        }
+        XCTAssertEqual(message, "nope")
+    }
+
+    // MARK: - Transport errors
+
+    private func mapped(_ code: URLError.Code, _ kind: ProviderKind = .openAICompatible,
+                        receivedText: Bool = false, elapsed: TimeInterval = 0) -> ProviderError {
+        OpenAICompatibleProvider.mapTransport(URLError(code), kind: kind,
+                                              receivedText: receivedText, elapsed: elapsed)
+    }
+
+    func testTransportErrorsBeforeAnyText() {
+        guard case .ollamaNotRunning = mapped(.cannotConnectToHost, .ollama) else {
+            return XCTFail("a refused connection means Ollama is not running")
+        }
+        guard case .ollamaTimedOut(60) = mapped(.timedOut, .ollama, elapsed: 60) else {
+            return XCTFail("a slow Ollama is running: \(mapped(.timedOut, .ollama, elapsed: 60))")
+        }
+        for kind in [ProviderKind.openAICompatible, .ollama] {
+            guard case .network = mapped(.networkConnectionLost, kind) else {
+                XCTFail("a dropped connection is neither offline nor a stopped service: \(mapped(.networkConnectionLost, kind))")
+                continue
+            }
+            guard case .totalTimeout(300) = mapped(.timedOut, kind, elapsed: 300) else {
+                XCTFail("300 s is the total limit, not 60 s of silence: \(mapped(.timedOut, kind, elapsed: 300))")
+                continue
+            }
+        }
+        guard case .timedOut(60) = mapped(.timedOut, elapsed: 61) else { return XCTFail("idle timeout") }
+        guard case .offline = mapped(.notConnectedToInternet) else { return XCTFail("offline") }
+        guard case .network = mapped(.cannotFindHost) else { return XCTFail("unknown host") }
+        guard case .network = mapped(.cannotConnectToHost) else { return XCTFail("refused") }
+        guard case .network = mapped(.secureConnectionFailed) else { return XCTFail("TLS") }
+        guard case .cancelled = mapped(.cancelled, receivedText: true) else { return XCTFail("cancelled") }
+    }
+
+    func testTransportErrorsAfterTextSayTheAnswerWasCut() {
+        for code in [URLError.Code.networkConnectionLost, .timedOut, .badServerResponse] {
+            for kind in [ProviderKind.openAICompatible, .ollama] {
+                let error = mapped(code, kind, receivedText: true, elapsed: 90)
+                guard case .incompleteStream = error else {
+                    XCTFail("\(code) after text on \(kind): \(error)")
+                    continue
+                }
+            }
+        }
+        guard case .totalTimeout(300) = mapped(.timedOut, receivedText: true, elapsed: 300) else {
+            return XCTFail("an answer cut at 300 s must say so")
+        }
+        guard case .offline = mapped(.notConnectedToInternet, receivedText: true) else {
+            return XCTFail("really offline")
+        }
+    }
+
+    /// The reading loop with a transport that fails mid-answer. Driven with a byte stream because the
+    /// Linux harness shim hands the provider whole responses only.
+    private func readBrokenStream(_ code: URLError.Code, startedAt: Date = Date()) async
+        -> (chunks: [String], error: Error?) {
+        let bytes = AsyncThrowingStream<UInt8, Error> { continuation in
+            for byte in sse("half an answer").utf8 { continuation.yield(byte) }
+            continuation.finish(throwing: URLError(code))
+        }
+        var chunks: [String] = []
+        do {
+            try await OpenAICompatibleProvider.readAnswer(from: bytes, kind: .openAICompatible, status: 200,
+                                                          startedAt: startedAt) { chunks.append($0) }
+            return (chunks, nil)
+        } catch {
+            return (chunks, error)
+        }
+    }
+
+    func testDisconnectAfterTextKeepsTheTextAndReportsTheInterruption() async {
+        let (chunks, error) = await readBrokenStream(.networkConnectionLost)
+        XCTAssertEqual(chunks, ["half an answer"])
+        guard case ProviderError.incompleteStream? = error as? ProviderError else {
+            return XCTFail("expected .incompleteStream, got \(String(describing: error))")
+        }
+    }
+
+    func testResourceTimeoutAfterTextReportsTheTotalLimit() async {
+        let (chunks, error) = await readBrokenStream(.timedOut, startedAt: Date(timeIntervalSinceNow: -300))
+        XCTAssertEqual(chunks, ["half an answer"])
+        guard case ProviderError.totalTimeout(300)? = error as? ProviderError else {
+            return XCTFail("expected .totalTimeout(300), got \(String(describing: error))")
+        }
+    }
+
+    func testSlowOllamaIsNotReportedAsNotRunning() async {
+        Round6StubProtocol.script = .init(failure: URLError(.timedOut))
+        let ollama = ProviderConfig(kind: .ollama, baseURL: "http://localhost:11434/v1",
+                                    apiKey: "ollama", model: "fake-model")
+        let (_, streamError) = await collect(provider(), ollama)
+        var validateError: Error?
+        do { try await provider().validate(config: ollama) } catch { validateError = error }
+        for error in [streamError, validateError] {
+            guard case ProviderError.ollamaTimedOut? = error as? ProviderError else {
+                XCTFail("expected .ollamaTimedOut, got \(String(describing: error))")
+                continue
+            }
+        }
+    }
+
     // MARK: - Hostile streams (#10 line cap, #52 cumulative cap)
 
     func testSingleLineOverOneMiBTripsLineCap() async {

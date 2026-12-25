@@ -20,6 +20,12 @@ enum ProviderError: LocalizedError {
     case upstream(String)
     /// 流在模型说完之前就结束了：没有 `[DONE]`，也没有 `finish_reason`。
     case incompleteStream
+    /// 回答跑满了整个请求的时长上限。
+    case totalTimeout(Int)
+    /// 2xx，但返回的东西一行 SSE 都没有。带响应开头的一小段。
+    case notStreaming(String)
+    /// 测试连接拿到 2xx，但不是聊天接口的回答。带响应开头的一小段。
+    case notChatResponse(String)
     case outputLimitReached
     case cancelled
     case codexNotFound
@@ -33,6 +39,8 @@ enum ProviderError: LocalizedError {
     case claudeCodeFailed(String, status: Int32)
     case claudeCodeTimedOut(Int)
     case ollamaNotRunning
+    /// Ollama 在运行，只是迟迟没有返回内容（多半在加载模型）。
+    case ollamaTimedOut(Int)
     case offline
     case timedOut(Int)
 
@@ -66,6 +74,12 @@ enum ProviderError: LocalizedError {
             return String(localized: "服务端在回答途中报错：\(message)")
         case .incompleteStream:
             return String(localized: "连接在回答说完之前就断开了，已收到的部分保留在上面。可以重新发送一次。")
+        case .totalTimeout(let seconds):
+            return String(localized: "请求超过了 \(seconds) 秒的总时长上限，已经中断，回答没有说完。可以把问题拆小，或换一个更快的模型。")
+        case .notStreaming(let head):
+            return String(localized: "返回的不是流式数据，检查 Base URL 是否带 /v1。响应开头：\(head)")
+        case .notChatResponse(let head):
+            return String(localized: "返回的不是聊天接口的回答，检查 Base URL 是否带 /v1。响应开头：\(head)")
         case .outputLimitReached:
             return String(localized: "模型已达到输出上限，回答未完成。")
         case .cancelled:
@@ -92,6 +106,8 @@ enum ProviderError: LocalizedError {
             return String(localized: "claude 超过 \(seconds) 秒没有返回，已经把它停掉了。可以换个更小的模型，或先在终端直接跑一次 claude 确认它是通的。")
         case .ollamaNotRunning:
             return String(localized: "Ollama 没在运行。在设置里点「启动 Ollama」，或在终端跑 `ollama serve`。")
+        case .ollamaTimedOut(let seconds):
+            return String(localized: "Ollama 超过 \(seconds) 秒没有返回内容，已经中断。大模型第一次加载会很慢：换一个小一点的模型，或先在终端用 `ollama run` 把它加载好再问。")
         case .offline:
             return String(localized: "现在连不上网。检查一下网络，或者改用 Ollama / Agent Cli 这种本地接法。")
         case .timedOut(let seconds):

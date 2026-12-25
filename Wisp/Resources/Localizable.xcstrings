@@ -9828,6 +9828,118 @@
         }
       }
     },
+    "请求超过了 %lld 秒的总时长上限，已经中断，回答没有说完。可以把问题拆小，或换一个更快的模型。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The request exceeded the %lld-second limit and was stopped before the answer finished. Ask something narrower, or switch to a faster model."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请求超过了 %lld 秒的总时长上限，已经中断，回答没有说完。可以把问题拆小，或换一个更快的模型。"
+          }
+        }
+      }
+    },
+    "返回的不是流式数据，检查 Base URL 是否带 /v1。响应开头：%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The endpoint did not return a stream. Check that the Base URL includes /v1. The response begins: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "返回的不是流式数据，检查 Base URL 是否带 /v1。响应开头：%@"
+          }
+        }
+      }
+    },
+    "返回的不是聊天接口的回答，检查 Base URL 是否带 /v1。响应开头：%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The endpoint did not return a chat completion. Check that the Base URL includes /v1. The response begins: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "返回的不是聊天接口的回答，检查 Base URL 是否带 /v1。响应开头：%@"
+          }
+        }
+      }
+    },
+    "（空）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "(empty)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "（空）"
+          }
+        }
+      }
+    },
+    "Ollama 超过 %lld 秒没有返回内容，已经中断。大模型第一次加载会很慢：换一个小一点的模型，或先在终端用 `ollama run` 把它加载好再问。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ollama returned nothing for %lld seconds, so the request was stopped. A large model is slow to load the first time: pick a smaller one, or load it with `ollama run` in a terminal first, then ask again."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ollama 超过 %lld 秒没有返回内容，已经中断。大模型第一次加载会很慢：换一个小一点的模型，或先在终端用 `ollama run` 把它加载好再问。"
+          }
+        }
+      }
+    },
+    "还没收到回答，连接就被中断了。可以重新发送一次；一直这样的话，检查对方服务和网关。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The connection was dropped before any answer arrived. Send it again; if it keeps happening, check the service and the gateway."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "还没收到回答，连接就被中断了。可以重新发送一次；一直这样的话，检查对方服务和网关。"
+          }
+        }
+      }
+    },
+    "检查 Base URL 是否带 /v1。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check that the Base URL includes /v1."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "检查 Base URL 是否带 /v1。"
+          }
+        }
+      }
+    },
     "发送时附带屏幕截图，并读取网页正文。直接提问即可。": {
       "localizations": {
         "en": {

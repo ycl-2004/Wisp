@@ -20,6 +20,9 @@ struct OpenAICompatibleProvider: ChatProvider {
     /// 多久没有任何新数据就判定这条流断了。流式回答里它是「静默上限」，不是总时长上限。
     static let idleTimeout: TimeInterval = 60
 
+    /// 一次请求的总时长上限，回答还在流也到点掐断。
+    static let totalTimeout: TimeInterval = 300
+
     /// 非 2xx 时最多读多少错误响应体。真正的错误 JSON 只有几百字节，
     /// `mapError` 用到的信息都在开头；上限之外读进来也只是白占内存。
     static let maxErrorBodyBytes = 64 * 1024
@@ -34,7 +37,7 @@ struct OpenAICompatibleProvider: ChatProvider {
     private static let sharedSession: URLSession = {
         let config = privateSessionConfiguration()
         config.timeoutIntervalForRequest = idleTimeout
-        config.timeoutIntervalForResource = 300
+        config.timeoutIntervalForResource = totalTimeout
         // 关掉它。开着的话断网不会报错，而是最多干等 timeoutIntervalForResource（5 分钟），
         // 期间界面一直显示「生成中」且没有任何提示。宁可立刻失败。
         config.waitsForConnectivity = false
@@ -47,7 +50,7 @@ struct OpenAICompatibleProvider: ChatProvider {
         if let configuration {
             let config = configuration
             config.timeoutIntervalForRequest = Self.idleTimeout
-            config.timeoutIntervalForResource = 300
+            config.timeoutIntervalForResource = Self.totalTimeout
             config.waitsForConnectivity = false
             session = URLSession(configuration: config, delegate: PrivateAPIRedirectPolicy(), delegateQueue: nil)
         } else {
@@ -171,6 +174,7 @@ struct OpenAICompatibleProvider: ChatProvider {
                     while true {
                         try Task.checkCancellation()
                         let urlRequest = try request(config: config, body: body, allowPriority: allowPriority)
+                        let startedAt = Date()
                         let (bytes, response) = try await session.bytes(for: urlRequest)
 
                         guard let http = response as? HTTPURLResponse else {
@@ -191,44 +195,8 @@ struct OpenAICompatibleProvider: ChatProvider {
                             throw Self.mapError(status: http.statusCode, data: data, response: http)
                         }
 
-                        // 不用 `bytes.lines`：它把整行攒齐才交出来，单行没有
-                        // 上限。改走有上限的 SSELineSplitter，超长行直接报错。
-                        // 整条流另有累计上限（#52）：无数条合法短行同样能把
-                        // 一次回答喂到失控，按原始字节计数，超限同样中断。
-                        var splitter = SSELineSplitter()
-                        var byteBudget = StreamByteBudget()
-                        // 有的网关正常收尾时只发 finish_reason，不发 [DONE]。
-                        // 输出上限和服务端错误由对应事件报告，没等到结束信号则视为断流。
-                        var sawDone = false
-                        var sawFinish = false
-                        func handle(_ event: SSEParser.Event) throws {
-                            switch event {
-                            case .delta(let text): continuation.yield(text)
-                            case .finished(let text):
-                                if !text.isEmpty { continuation.yield(text) }
-                                sawFinish = true
-                            case .outputLimitReached(let text):
-                                if !text.isEmpty { continuation.yield(text) }
-                                throw ProviderError.outputLimitReached
-                            case .done: sawDone = true
-                            case .failure(let message): throw ProviderError.upstream(message)
-                            case .ignored: break
-                            }
-                        }
-                        for try await byte in bytes {
-                            if Task.isCancelled { break }
-                            try byteBudget.add()
-                            guard let line = try splitter.feed(byte) else { continue }
-                            try handle(SSEParser.parse(line: line))
-                            if sawDone { break }
-                        }
-                        // 没等到 [DONE] 就断流时，最后一行往往没有换行结尾，
-                        // 和 `bytes.lines` 一样把残行也交出去，别丢掉收尾的增量。
-                        if !sawDone, !Task.isCancelled, let line = splitter.finish() {
-                            try handle(SSEParser.parse(line: line))
-                        }
-                        try Task.checkCancellation()
-                        guard sawDone || sawFinish else { throw ProviderError.incompleteStream }
+                        try await Self.readAnswer(from: bytes, kind: config.kind, status: http.statusCode,
+                                                  startedAt: startedAt) { continuation.yield($0) }
                         continuation.finish()
                         return
                     }
@@ -248,6 +216,92 @@ struct OpenAICompatibleProvider: ChatProvider {
             }
             continuation.onTermination = { _ in task.cancel() }
         }
+    }
+
+    /// 把一次 2xx 回答按 SSE 读完，文字逐段交给 `emit`。传输中途的错误在这里翻译：
+    /// 只有这里知道有没有交出过文字、请求已经跑了多久。
+    static func readAnswer<S: AsyncSequence>(from bytes: S, kind: ProviderKind, status: Int, startedAt: Date,
+                                             emit: (String) -> Void) async throws where S.Element == UInt8 {
+        // 不用 `bytes.lines`：它把整行攒齐才交出来，单行没有
+        // 上限。改走有上限的 SSELineSplitter，超长行直接报错。
+        // 整条流另有累计上限（#52）：无数条合法短行同样能把
+        // 一次回答喂到失控，按原始字节计数，超限同样中断。
+        var splitter = SSELineSplitter()
+        var byteBudget = StreamByteBudget()
+        // 有的网关正常收尾时只发 finish_reason，不发 [DONE]。
+        // 输出上限和服务端错误由对应事件报告，没等到结束信号则视为断流。
+        var sawDone = false
+        var sawFinish = false
+        var receivedText = false
+        // 一行 SSE 都没出现过，多半是 Base URL 指错了地方：留着响应开头给报错用。
+        var sawSSE = false
+        var head = CappedDataBuffer(limit: maxErrorBodyBytes)
+        func deliver(_ text: String) {
+            guard !text.isEmpty else { return }
+            receivedText = true
+            emit(text)
+        }
+        func handle(_ line: String) throws {
+            // 冒号开头的是保活注释，同样说明对面在按 SSE 回。
+            if line.hasPrefix("data:") || line.hasPrefix(":") { sawSSE = true }
+            switch SSEParser.parse(line: line) {
+            case .delta(let text): deliver(text)
+            case .finished(let text):
+                deliver(text)
+                sawFinish = true
+            case .outputLimitReached(let text):
+                deliver(text)
+                throw ProviderError.outputLimitReached
+            case .done: sawDone = true
+            case .failure(let message): throw ProviderError.upstream(message)
+            case .ignored: break
+            }
+        }
+        do {
+            for try await byte in bytes {
+                if Task.isCancelled { break }
+                try byteBudget.add()
+                if !sawSSE { head.append(byte) }
+                guard let line = try splitter.feed(byte) else { continue }
+                try handle(line)
+                if sawDone { break }
+            }
+        } catch let error as URLError {
+            throw mapTransport(error, kind: kind, receivedText: receivedText,
+                               elapsed: Date().timeIntervalSince(startedAt))
+        }
+        // 没等到 [DONE] 就断流时，最后一行往往没有换行结尾，
+        // 和 `bytes.lines` 一样把残行也交出去，别丢掉收尾的增量。
+        if !sawDone, !Task.isCancelled, let line = splitter.finish() {
+            try handle(line)
+        }
+        try Task.checkCancellation()
+        guard sawSSE else {
+            if let message = errorObjectMessage(in: head.data) { throw ProviderError.http(status, message) }
+            throw ProviderError.notStreaming(responseHead(head.data))
+        }
+        guard sawDone || sawFinish else { throw ProviderError.incompleteStream }
+    }
+
+    // MARK: - 2xx 但内容不对
+
+    private static func hasChoices(_ data: Data) -> Bool {
+        let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+        return (object?["choices"] as? [Any])?.isEmpty == false
+    }
+
+    /// 响应体是 `{"error":…}` 时返回服务端原话。
+    private static func errorObjectMessage(in data: Data) -> String? {
+        guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let error = object["error"], !(error is NSNull) else { return nil }
+        return (error as? String) ?? SSEParser.errorMessage(from: data)
+    }
+
+    /// 报错里带的响应开头：压成一行，够看出是网页还是别的接口。
+    private static func responseHead(_ data: Data) -> String {
+        let text = String(decoding: data.prefix(400), as: UTF8.self)
+            .split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        return text.isEmpty ? String(localized: "（空）") : String(text.prefix(120))
     }
 
     // MARK: - 测试连接
@@ -300,6 +354,13 @@ struct OpenAICompatibleProvider: ChatProvider {
                 }
                 throw Self.mapError(status: http.statusCode, data: data, response: http)
             }
+            // 2xx 不等于通了：自建网关漏掉 /v1 时常回一页网页或一个错误对象。
+            guard Self.hasChoices(data) else {
+                if let message = Self.errorObjectMessage(in: data) {
+                    throw ProviderError.http(http.statusCode, message)
+                }
+                throw ProviderError.notChatResponse(Self.responseHead(data))
+            }
             return
         }
     }
@@ -307,21 +368,30 @@ struct OpenAICompatibleProvider: ChatProvider {
     // MARK: - 错误映射
 
     /// 传输层错误统一在这里翻译，省得每个 catch 各写一套。
-    static func mapTransport(_ error: URLError, kind: ProviderKind) -> ProviderError {
-        // 本地 Ollama 连不上，几乎总是因为服务没起来，直接给可操作的提示。
-        let localServiceDown: Set<URLError.Code> = [
-            .cannotConnectToHost, .cannotFindHost, .timedOut, .networkConnectionLost,
-        ]
-        if kind == .ollama, localServiceDown.contains(error.code) {
-            return .ollamaNotRunning
-        }
+    /// - Parameters:
+    ///   - receivedText: 这次请求是否已经交出过回答文字。
+    ///   - elapsed: 请求发出多久了。静默超时和总时长超时是同一个错误码，只能靠它区分。
+    static func mapTransport(_ error: URLError, kind: ProviderKind,
+                             receivedText: Bool = false, elapsed: TimeInterval = 0) -> ProviderError {
         switch error.code {
         case .cancelled:
             return .cancelled
-        case .notConnectedToInternet, .networkConnectionLost, .dataNotAllowed, .internationalRoamingOff:
+        case .notConnectedToInternet, .dataNotAllowed, .internationalRoamingOff:
             return .offline
+        case .timedOut where elapsed >= totalTimeout - 1:
+            return .totalTimeout(Int(totalTimeout))
+        // 回答已经开始显示：不管底层报什么，都是半路断了。
+        case _ where receivedText:
+            return .incompleteStream
+        // 本地 Ollama 拒绝连接就是服务没起来；超时说明它在，只是慢。
+        case .cannotConnectToHost where kind == .ollama:
+            return .ollamaNotRunning
+        case .timedOut where kind == .ollama:
+            return .ollamaTimedOut(Int(idleTimeout))
         case .timedOut:
             return .timedOut(Int(idleTimeout))
+        case .networkConnectionLost:
+            return .network(String(localized: "还没收到回答，连接就被中断了。可以重新发送一次；一直这样的话，检查对方服务和网关。"))
         case .cannotFindHost, .dnsLookupFailed:
             return .network(String(localized: "找不到这个域名。检查 Base URL 拼写是否正确。"))
         case .cannotConnectToHost:
@@ -335,7 +405,8 @@ struct OpenAICompatibleProvider: ChatProvider {
 
     static func mapError(status: Int, data: Data, response: HTTPURLResponse? = nil) -> ProviderError {
         let message = SSEParser.errorMessage(from: data)
-        if status == 401 || status == 403 { return .unauthorized }
+        // 403 多半是地区或模型权限，换 Key 没用：和其它状态码一样把服务端原话交出去。
+        if status == 401 { return .unauthorized }
         if status == 429 {
             let raw = (String(data: data, encoding: .utf8) ?? "") + " " + message
             // OpenRouter 用这句话表示是上游供应商拒绝，不是你的账号额度。
@@ -364,6 +435,10 @@ struct OpenAICompatibleProvider: ChatProvider {
         if (status == 400 || status == 415 || status == 422),
            imageHints.contains(where: { lowered.contains($0) }) {
             return .imageUnsupported(String(localized: "服务端说明：\(message)"))
+        }
+        // 自建网关漏掉 /v1 时常见的两种表现：404，或跳到别处（这里不跟随重定向）。
+        if status == 404 || (300..<400).contains(status) {
+            return .http(status, message + "\n" + String(localized: "检查 Base URL 是否带 /v1。"))
         }
         return .http(status, message)
     }
