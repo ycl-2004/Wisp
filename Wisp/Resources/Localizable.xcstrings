@@ -9940,6 +9940,22 @@
         }
       }
     },
+    "\n它最后输出的内容：%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "\nLast output: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "\n它最后输出的内容：%@"
+          }
+        }
+      }
+    },
     "发送时附带屏幕截图，并读取网页正文。直接提问即可。": {
       "localizations": {
         "en": {

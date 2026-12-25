@@ -13,6 +13,12 @@ struct ClaudeCodeCLIProvider: ChatProvider {
     /// 实测一次带截图的请求要 16–21 秒，比 AGY 慢，所以上限给得和它一样宽。
     static let wallClockTimeout: TimeInterval = CLIWallClock.timeout
 
+    /// 看门狗时长、给出结果后的退出宽限、没填路径时去哪里找。
+    /// 默认值就是线上行为；测试换掉它们来缩短等待、避开本机装着的真实 CLI。
+    var timeout: TimeInterval = ClaudeCodeCLIProvider.wallClockTimeout
+    var exitGrace: TimeInterval = CLIWallClock.exitGrace
+    var detected: () -> String? = { ClaudeCodeCLIProvider.detectedPath }
+
     /// 按估算 token 记的上限。
     ///
     /// Claude Code 的胃口比 AGY 大得多：默认 60,000 字上限的单轮请求实测
@@ -43,10 +49,10 @@ struct ClaudeCodeCLIProvider: ChatProvider {
         candidatePaths.first { FileManager.default.isExecutableFile(atPath: $0) }
     }
 
-    static func resolvePath(_ configured: String) -> String? {
+    static func resolvePath(_ configured: String, detected: () -> String? = { detectedPath }) -> String? {
         let trimmed = configured.trimmingCharacters(in: .whitespacesAndNewlines)
         if !trimmed.isEmpty, FileManager.default.isExecutableFile(atPath: trimmed) { return trimmed }
-        return detectedPath
+        return detected()
     }
 
     /// Claude Code 没有列模型的命令，只能给固定几项。
@@ -70,9 +76,8 @@ struct ClaudeCodeCLIProvider: ChatProvider {
             let stderrBuffer = DrainBuffer()
 
             let work = Task.detached(priority: .userInitiated) {
-                var workDirectory: URL?
                 do {
-                    guard let binary = Self.resolvePath(config.cliPath) else {
+                    guard let binary = Self.resolvePath(config.cliPath, detected: detected) else {
                         throw ProviderError.claudeCodeNotFound
                     }
 
@@ -80,8 +85,7 @@ struct ClaudeCodeCLIProvider: ChatProvider {
                     // workspace（和 --add-dir）里的文件，落在别处的截图会被
                     // 直接拒掉——它不会报错，而是照常作答并说「读取权限被拒绝」，
                     // 于是这一轮就成了纯文本问答，用户还看不出截图没送到。
-                    let directory = try CLITemporaryDirectory.create(prefix: "Wisp-claude")
-                    workDirectory = directory
+                    let directory = try box.makeWorkDirectory(prefix: "Wisp-claude")
 
                     var imagePaths: [String] = []
                     for (index, data) in flattened.images.enumerated() {
@@ -113,46 +117,29 @@ struct ClaudeCodeCLIProvider: ChatProvider {
                         }
                     }
 
-                    do {
-                        try box.start(process)
-                    } catch let error as ProviderError {
-                        // 已被取消/超时收尾：start 在锁内拒绝了启动，直接上报。
-                        stderrHandle.readabilityHandler = nil
-                        throw error
-                    } catch {
-                        stderrHandle.readabilityHandler = nil
-                        box.finish()
-                        throw ProviderError.network(error.localizedDescription)
-                    }
                     defer {
-                        if process.isRunning {
-                            process.terminate()
-                            DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 1) {
-                                if process.isRunning { kill(process.processIdentifier, SIGKILL) }
-                            }
-                            process.waitUntilExit()
-                        }
+                        if process.isRunning { process.waitForExit(until: Date()) }
                         stderrHandle.readabilityHandler = nil
                         box.finish()
                     }
+                    try box.start(process)
 
                     // NDJSON：一行一个事件，边读边把 text_delta 吐给上层。
                     var streamed = ""
                     var needsSeparator = false
                     var outcome: Outcome?
-                    var buffer = Data()
+                    var resultDeadline: Date?
+                    var lines = CLIJSONLines()
                     let handle = stdout.fileHandleForReading
 
-                    while true {
-                        let chunk = PipePoll.awaitData(handle) { process.isRunning } ? handle.availableData : Data()
-                        if chunk.isEmpty { break }
-                        buffer.append(chunk)
-                        while let range = buffer.firstRange(of: Data("\n".utf8)) {
-                            let lineData = buffer.subdata(in: buffer.startIndex..<range.lowerBound)
-                            buffer.removeSubrange(buffer.startIndex..<range.upperBound)
-                            guard let line = String(data: lineData, encoding: .utf8),
-                                  !line.trimmingCharacters(in: .whitespaces).isEmpty else { continue }
-                            switch Self.event(in: line) {
+                    while Date() < resultDeadline ?? .distantFuture {
+                        let chunk = PipePoll.awaitData(handle) {
+                            process.isRunning && Date() < resultDeadline ?? .distantFuture
+                        } ? handle.availableData : Data()
+                        // 读干或进程退出都按 EOF 把残行冲出：最后一行没有换行时，
+                        // 不能把一条完整回答当成缺了 result。
+                        for object in try lines.append(chunk, endOfFile: chunk.isEmpty) {
+                            switch Self.event(in: object) {
                             case .text(let delta):
                                 let prefix = (needsSeparator && !streamed.isEmpty && !streamed.hasSuffix("\n")) ? "\n\n" : ""
                                 needsSeparator = false
@@ -162,62 +149,41 @@ struct ClaudeCodeCLIProvider: ChatProvider {
                                 if !streamed.isEmpty { needsSeparator = true }
                             case .finished(let result):
                                 outcome = result
+                                // 打完结果不一定马上退出（后台任务、更新检查），只再等几秒。
+                                resultDeadline = Date().addingTimeInterval(exitGrace)
                             case .none:
                                 break
                             }
                         }
-                        // 残行和 CLIJSONLines 共用一个上限：一直等不到换行的
-                        // 单行事件只会是抽风的 CLI，不能无限攒下去。
-                        guard buffer.count <= CLIJSONLines.maxLineBytes else {
-                            throw ProviderError.network("Oversized CLI JSON event")
-                        }
-                    }
-                    // NDJSON 通常以换行收尾，但不要把“最后一行没有换行”误判成
-                    // 缺失 result。那会把一条完整回答错误标成失败。
-                    if let line = String(data: buffer, encoding: .utf8),
-                       !line.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                        switch Self.event(in: line) {
-                        case .text(let delta):
-                            let prefix = (needsSeparator && !streamed.isEmpty && !streamed.hasSuffix("\n")) ? "\n\n" : ""
-                            needsSeparator = false
-                            streamed += prefix + delta
-                            continuation.yield(prefix + delta)
-                        case .blockBoundary:
-                            if !streamed.isEmpty { needsSeparator = true }
-                        case .finished(let result):
-                            outcome = result
-                        case .none:
-                            break
-                        }
+                        if chunk.isEmpty { break }
                     }
 
-                    process.waitUntilExit()
+                    let stopped = process.waitForExit(until: resultDeadline)
                     stderrBuffer.appendRemaining(from: stderrHandle)
                     box.finish()
 
-                    if let reason = box.reason {
-                        throw reason == .timedOut
-                            ? ProviderError.claudeCodeTimedOut(Int(Self.wallClockTimeout))
-                            : ProviderError.cancelled
-                    }
-
                     // 收尾那条 result 事件和 0 退出码缺一不可。前面流出去的可能
-                    // 只是半截，不能因为有 text_delta 就把崩溃误记成成功。
-                    guard Self.isSuccessfulCompletion(outcome: outcome,
-                                                      status: process.terminationStatus) else {
-                        let outcomeDetail = outcome?.text ?? ""
-                        let detail = outcomeDetail.isEmpty ? stderrBuffer.text : outcomeDetail
-                        throw ProviderError.claudeCodeFailed(
-                            Self.condense(detail),
-                            status: process.terminationStatus)
+                    // 只是半截，不能因为有 text_delta 就把崩溃误记成成功。给出结果
+                    // 之后被停掉的（宽限用完，或看门狗先到），退出码不算数。
+                    let status = stopped || box.reason == .timedOut ? 0 : process.terminationStatus
+                    guard box.reason != .cancelled,
+                          Self.isSuccessfulCompletion(outcome: outcome, status: status) else {
+                        let resultText = outcome?.text ?? ""
+                        let detail = resultText.isEmpty
+                            ? CLIDiagnostics.tail(stderr: stderrBuffer.text, stdout: lines.noise)
+                            : CLIDiagnostics.condense(resultText)
+                        throw CLIProvider.claudeCode.failure(stopped: box.reason, detail: detail,
+                                                             status: stopped ? -1 : process.terminationStatus,
+                                                             timeout: timeout)
                     }
                     if streamed.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                         // 没有增量但有终值：补发一次，别让用户对着空白发呆。
                         if let text = outcome?.text, !text.isEmpty {
                             continuation.yield(text)
                         } else {
-                            throw ProviderError.claudeCodeFailed(Self.condense(stderrBuffer.text),
-                                                                 status: process.terminationStatus)
+                            throw ProviderError.claudeCodeFailed(
+                                CLIDiagnostics.tail(stderr: stderrBuffer.text, stdout: lines.noise),
+                                status: process.terminationStatus)
                         }
                     }
                     continuation.finish()
@@ -226,14 +192,16 @@ struct ClaudeCodeCLIProvider: ChatProvider {
                 } catch is CancellationError {
                     continuation.finish(throwing: ProviderError.cancelled)
                 } catch {
-                    continuation.finish(throwing: ProviderError.network(error.localizedDescription))
+                    // 落盘、启动失败之类：是这次 CLI 调用没成，不是网络错误。
+                    continuation.finish(throwing: CLIProvider.claudeCode.failure(
+                        stopped: box.reason, detail: error.localizedDescription, status: -1, timeout: timeout))
                 }
                 // 无论走哪条路都要清掉临时目录，里面有这一轮的屏幕截图。
-                if let workDirectory { CLITemporaryDirectory.remove(workDirectory) }
+                box.removeWorkDirectory()
             }
 
             let watchdog = Task.detached {
-                try? await Task.sleep(nanoseconds: UInt64(Self.wallClockTimeout * 1_000_000_000))
+                try? await Task.sleep(nanoseconds: UInt64(timeout * 1_000_000_000))
                 guard !Task.isCancelled else { return }
                 box.stop(.timedOut, onlyIfRunning: true)
             }
@@ -250,18 +218,20 @@ struct ClaudeCodeCLIProvider: ChatProvider {
     /// 而且不花模型额度、0.2 秒就返回。没登录的话测试连接必须当场说清楚，
     /// 否则用户要等到第一次提问才发现。
     func validate(config: ProviderConfig) async throws {
-        guard let binary = Self.resolvePath(config.cliPath) else {
+        guard let binary = Self.resolvePath(config.cliPath, detected: detected) else {
             throw ProviderError.claudeCodeNotFound
         }
         guard let result = await CLICommand.run(binary, ["auth", "status"], timeout: 15) else {
             throw ProviderError.claudeCodeNotFound
         }
-        if result.timedOut { throw ProviderError.claudeCodeTimedOut(15) }
+        if result.timedOut {
+            throw ProviderError.claudeCodeTimedOut(15, detail: CLIDiagnostics.condense(result.stderr))
+        }
         switch Self.authenticationState(status: result.status, stdout: result.stdout) {
         case .signedOut:
             throw ProviderError.claudeCodeSignedOut
         case .failed:
-            throw ProviderError.claudeCodeFailed(Self.condense(result.stderr), status: result.status)
+            throw ProviderError.claudeCodeFailed(CLIDiagnostics.condense(result.stderr), status: result.status)
         case .signedIn:
             return
         }
@@ -343,10 +313,8 @@ struct ClaudeCodeCLIProvider: ChatProvider {
     /// `content_block_delta` 里除了 `text_delta` 还有 `thinking_delta`、
     /// `signature_delta`、`input_json_delta`——思考过程和工具调用参数都不该
     /// 出现在答案里，全部跳过。
-    static func event(in line: String) -> Event {
-        guard let data = line.data(using: .utf8),
-              let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let type = object["type"] as? String else { return .none }
+    static func event(in object: [String: Any]) -> Event {
+        guard let type = object["type"] as? String else { return .none }
 
         if type == "stream_event", let event = object["event"] as? [String: Any] {
             let eventType = event["type"] as? String
@@ -369,11 +337,5 @@ struct ClaudeCodeCLIProvider: ChatProvider {
         }
 
         return .none
-    }
-
-    private static func condense(_ text: String) -> String {
-        let meaningful = text.components(separatedBy: "\n")
-            .filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
-        return String(meaningful.suffix(4).joined(separator: "\n").prefix(400))
     }
 }

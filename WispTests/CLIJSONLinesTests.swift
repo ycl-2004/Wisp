@@ -38,9 +38,21 @@ final class CLIJSONLinesTests: XCTestCase {
         XCTAssertEqual(objects.count, 1)
     }
 
-    func testInvalidJSONThrows() {
+    func testLinesThatAreNotEventsAreSkippedAndKeptAsNoise() throws {
         var lines = CLIJSONLines()
-        XCTAssertThrowsError(try lines.append(Data("not json\n".utf8)))
+        let objects = try lines.append(Data("Please log in\n{half\n[1,2]\n  {\"a\":1}\n{\"b\":".utf8),
+                                       endOfFile: true)
+        XCTAssertEqual(objects.count, 1)
+        XCTAssertEqual(objects.first?["a"] as? Int, 1)
+        XCTAssertEqual(lines.noise, "Please log in\n{half\n[1,2]\n{\"b\":\n")
+    }
+
+    func testNoiseKeepsOnlyABoundedTail() throws {
+        var lines = CLIJSONLines()
+        for index in 0..<200 { _ = try lines.append(Data("noise \(index) \(String(repeating: "x", count: 1000))\n".utf8)) }
+        _ = try lines.append(Data("the last line\n".utf8))
+        XCTAssertLessThanOrEqual(lines.noise.count, 2_000)
+        XCTAssertTrue(lines.noise.hasSuffix("the last line\n"))
     }
 
     func testSingleLinePastTheCapThrows() {

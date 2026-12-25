@@ -34,7 +34,7 @@ final class CLIStreamingTests: XCTestCase {
         for byte in bytes { result += try parser.append(Data([byte])) }
         result += try parser.append(Data(), endOfFile: true)
         XCTAssertEqual(result.compactMap { $0["text"] as? String }, ["你好🌤", "end"])
-        XCTAssertThrowsError(try parser.append(Data("not json\n".utf8)))
+        XCTAssertTrue(try parser.append(Data("not json\n".utf8)).isEmpty, "a stray line is not an event")
     }
 
     func testCodexDeltasIgnoreReasoningAndDoNotRepeatSnapshot() throws {
@@ -378,15 +378,19 @@ final class ClaudeCodeCLIProviderTests: XCTestCase {
         )
     }
 
-    func testOnlyTextDeltaIsExposedAsAnswerText() {
+    private func json(_ text: String) throws -> [String: Any] {
+        try XCTUnwrap(JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any])
+    }
+
+    func testOnlyTextDeltaIsExposedAsAnswerText() throws {
         let textLine = #"{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"hello"}}}"#
         let thinkingLine = #"{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"thinking_delta","thinking":"secret"}}}"#
 
-        guard case .text(let text) = ClaudeCodeCLIProvider.event(in: textLine) else {
+        guard case .text(let text) = ClaudeCodeCLIProvider.event(in: try json(textLine)) else {
             return XCTFail("Expected a text event")
         }
         XCTAssertEqual(text, "hello")
-        guard case .none = ClaudeCodeCLIProvider.event(in: thinkingLine) else {
+        guard case .none = ClaudeCodeCLIProvider.event(in: try json(thinkingLine)) else {
             return XCTFail("Thinking content must not enter the answer")
         }
     }

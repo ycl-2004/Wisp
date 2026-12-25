@@ -11,6 +11,11 @@ struct CodexCLIProvider: ChatProvider {
     /// 唯一可靠的解法是从外面把进程杀掉，让读循环在下一片就收尾。
     static let wallClockTimeout: TimeInterval = CLIWallClock.timeout
 
+    /// 看门狗时长、没填路径时去哪里找。默认值就是线上行为；
+    /// 测试换掉它们来缩短等待、避开本机装着的真实 CLI。
+    var timeout: TimeInterval = CodexCLIProvider.wallClockTimeout
+    var detected: () -> String? = { CodexCLIProvider.detectedPath }
+
     /// GUI 应用拿不到登录 shell 的 PATH，只能自己找。
     static let searchPaths = [
         NSHomeDirectory() + "/.local/bin/codex",
@@ -32,10 +37,10 @@ struct CodexCLIProvider: ChatProvider {
         candidatePaths.first { FileManager.default.isExecutableFile(atPath: $0) }
     }
 
-    static func resolvePath(_ configured: String) -> String? {
+    static func resolvePath(_ configured: String, detected: () -> String? = { detectedPath }) -> String? {
         let trimmed = configured.trimmingCharacters(in: .whitespacesAndNewlines)
         if !trimmed.isEmpty, FileManager.default.isExecutableFile(atPath: trimmed) { return trimmed }
-        return detectedPath
+        return detected()
     }
 
     // MARK: - App-server streaming
@@ -48,15 +53,13 @@ struct CodexCLIProvider: ChatProvider {
             let stderrBuffer = DrainBuffer()
 
             let work = Task.detached {
-                var workDirectory: URL?
                 do {
-                    guard let binary = Self.resolvePath(config.cliPath) else {
+                    guard let binary = Self.resolvePath(config.cliPath, detected: detected) else {
                         throw ProviderError.codexNotFound
                     }
 
                     let (prompt, imageData) = Self.flatten(messages)
-                    let directory = try CLITemporaryDirectory.create(prefix: "Wisp-codex")
-                    workDirectory = directory
+                    let directory = try box.makeWorkDirectory(prefix: "Wisp-codex")
 
                     var imagePaths: [String] = []
                     for (index, data) in imageData.enumerated() {
@@ -94,7 +97,7 @@ struct CodexCLIProvider: ChatProvider {
                     defer {
                         try? stdin.fileHandleForWriting.close()
                         // app-server 是长驻进程，turn/completed 后必须主动收掉。
-                        Self.shutdown(process)
+                        if process.isRunning { process.waitForExit(until: Date()) }
                         stderrHandle.readabilityHandler = nil
                         box.finish()
                     }
@@ -105,7 +108,8 @@ struct CodexCLIProvider: ChatProvider {
                     func send(_ message: [String: Any]) throws {
                         var data = try JSONSerialization.data(withJSONObject: message)
                         data.append(0x0A)
-                        try stdin.fileHandleForWriting.write(contentsOf: data)
+                        // 写失败说明进程已经不收了。不在这里报错：读到 EOF 后按退出码和 stderr 归类。
+                        try? stdin.fileHandleForWriting.write(contentsOf: data)
                     }
                     try send(AppServerSession.initializeRequest)
                     var lines = CLIJSONLines()
@@ -124,16 +128,16 @@ struct CodexCLIProvider: ChatProvider {
                         if chunk.isEmpty { break }
                     }
 
-                    // 循环是被杀退出的还是自己跑完的，结论完全不同。
-                    if let reason = box.reason {
-                        throw reason == .timedOut
-                            ? ProviderError.codexTimedOut(Int(Self.wallClockTimeout))
-                            : ProviderError.cancelled
-                    }
-                    if !session.completed || !session.hasText {
-                        if !process.isRunning { stderrBuffer.appendRemaining(from: stderrHandle) }
-                        throw ProviderError.codexFailed(Self.condense(stderrBuffer.text),
-                                                        status: process.isRunning ? -1 : process.terminationStatus)
+                    // 循环是被杀退出的还是自己跑完的，结论完全不同。回答已经完整时，
+                    // 看门狗恰好赶在收尾前动手不算超时。
+                    if box.reason == .cancelled || !session.completed || !session.hasText {
+                        // 等它真的退出，退出码和 stderr 的尾巴才收得齐。
+                        let stopped = process.waitForExit(until: Date().addingTimeInterval(1))
+                        stderrBuffer.appendRemaining(from: stderrHandle)
+                        throw CLIProvider.codex.failure(
+                            stopped: box.reason,
+                            detail: CLIDiagnostics.tail(stderr: stderrBuffer.text, stdout: lines.noise),
+                            status: stopped ? -1 : process.terminationStatus, timeout: timeout)
                     }
                     continuation.finish()
                 } catch let error as ProviderError {
@@ -141,20 +145,16 @@ struct CodexCLIProvider: ChatProvider {
                 } catch is CancellationError {
                     continuation.finish(throwing: ProviderError.cancelled)
                 } catch {
-                    if let reason = box.reason {
-                        continuation.finish(throwing: reason == .timedOut
-                            ? ProviderError.codexTimedOut(Int(Self.wallClockTimeout))
-                            : ProviderError.cancelled)
-                    } else {
-                        continuation.finish(throwing: ProviderError.network(error.localizedDescription))
-                    }
+                    // 落盘、启动失败之类：是这次 CLI 调用没成，不是网络错误。
+                    continuation.finish(throwing: CLIProvider.codex.failure(
+                        stopped: box.reason, detail: error.localizedDescription, status: -1, timeout: timeout))
                 }
                 // 无论走哪条路都要清掉临时目录，里面有这一轮的屏幕截图。
-                if let workDirectory { CLITemporaryDirectory.remove(workDirectory) }
+                box.removeWorkDirectory()
             }
 
             let watchdog = Task.detached {
-                try? await Task.sleep(nanoseconds: UInt64(Self.wallClockTimeout * 1_000_000_000))
+                try? await Task.sleep(nanoseconds: UInt64(timeout * 1_000_000_000))
                 guard !Task.isCancelled else { return }
                 // 卡在墙钟上限边缘收尾的那种：读循环已经退出但 finish() 还没跑到，
                 // 这时进程其实早没了，不能算超时。
@@ -171,13 +171,15 @@ struct CodexCLIProvider: ChatProvider {
     }
 
     func validate(config: ProviderConfig) async throws {
-        guard let binary = Self.resolvePath(config.cliPath) else { throw ProviderError.codexNotFound }
+        guard let binary = Self.resolvePath(config.cliPath, detected: detected) else { throw ProviderError.codexNotFound }
         // `codex --version` 也可能挂住，同样给它一个上限；两条管道都由 CLICommand
         // 抽干，免得哪天 codex 在这里也刷一批 skill 扫描告警就把自己堵死。
         guard let result = await CLICommand.run(binary, ["--version"], timeout: 15) else {
             throw ProviderError.codexNotFound
         }
-        if result.timedOut { throw ProviderError.codexTimedOut(15) }
+        if result.timedOut {
+            throw ProviderError.codexTimedOut(15, detail: CLIDiagnostics.condense(result.stderr))
+        }
         guard result.status == 0 else {
             throw ProviderError.codexFailed(String(localized: "`codex --version` 返回 \(result.status)"),
                                             status: result.status)
@@ -340,15 +342,6 @@ struct CodexCLIProvider: ChatProvider {
         }
     }
 
-    private static func shutdown(_ process: Process) {
-        guard process.isRunning else { return }
-        process.terminate()
-        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 1) {
-            if process.isRunning { kill(process.processIdentifier, SIGKILL) }
-        }
-        process.waitUntilExit()
-    }
-
     /// 段落之间的分隔。两个 CLI provider 拼出来的 prompt 要长一个样。
     static let sectionSeparator = "\n\n---\n\n"
 
@@ -399,12 +392,6 @@ struct CodexCLIProvider: ChatProvider {
         sections.append(String(localized: "只回答问题本身，不要执行任何命令，不要读写文件。"))
         return (sections.joined(separator: sectionSeparator), images)
     }
-
-    private static func condense(_ text: String) -> String {
-        let meaningful = text.components(separatedBy: "\n")
-            .filter { !$0.contains("failed to scan skill path") && !$0.trimmingCharacters(in: .whitespaces).isEmpty }
-        return String(meaningful.suffix(4).joined(separator: "\n").prefix(400))
-    }
 }
 
 /// Frame bytes before decoding UTF-8: pipe reads can split a character or a JSON line.
@@ -414,6 +401,8 @@ struct CLIJSONLines {
     static let maxLineBytes = 16 * 1024 * 1024
 
     private var buffer = Data()
+    /// 最近几行不是事件的输出（登录提示、崩溃前的半行），失败时当线索用。
+    private(set) var noise = ""
 
     mutating func append(_ data: Data, endOfFile: Bool = false) throws -> [[String: Any]] {
         buffer.append(data)
@@ -432,12 +421,13 @@ struct CLIJSONLines {
               lines.allSatisfy({ $0.count <= Self.maxLineBytes }) else {
             throw ProviderError.network("Oversized CLI JSON event")
         }
-        return try lines.compactMap { line in
+        return lines.compactMap { line in
             if line.allSatisfy({ $0 == 0x20 || $0 == 0x09 || $0 == 0x0D }) { return nil }
-            guard let object = try JSONSerialization.jsonObject(with: line) as? [String: Any] else {
-                throw ProviderError.network("Invalid CLI JSON event")
-            }
-            return object
+            // 事件都是 JSON 对象。混进 stdout 的提示文字和崩溃留下的半行跳过，这一轮
+            // 成败由收尾时的停止原因、退出码和 stderr 决定。
+            if let object = try? JSONSerialization.jsonObject(with: line) as? [String: Any] { return object }
+            noise = String((noise + String(decoding: line.prefix(400), as: UTF8.self) + "\n").suffix(2_000))
+            return nil
         }
     }
 }

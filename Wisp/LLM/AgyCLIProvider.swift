@@ -11,6 +11,12 @@ struct AgyCLIProvider: ChatProvider {
     /// 带截图时还要多一轮读文件的工具调用。
     static let wallClockTimeout: TimeInterval = CLIWallClock.timeout
 
+    /// 看门狗时长、给出结果后的退出宽限、没填路径时去哪里找。
+    /// 默认值就是线上行为；测试换掉它们来缩短等待、避开本机装着的真实 CLI。
+    var timeout: TimeInterval = AgyCLIProvider.wallClockTimeout
+    var exitGrace: TimeInterval = CLIWallClock.exitGrace
+    var detected: () async -> String? = { await AgyCLIProvider.installedPath() }
+
     /// 一次请求塞给 AGY 的上限，按估算 token 记。
     ///
     /// AGY 自己也有输入上限，实测卡在约 71,400 token，而且是**静默**截断：
@@ -124,17 +130,15 @@ struct AgyCLIProvider: ChatProvider {
         return AsyncThrowingStream { continuation in
             let box = CLIRunBox()
             let work = Task.detached(priority: .userInitiated) {
-                var workDirectory: URL?
                 do {
-                    guard let binary = await Self.pathForUse(config.cliPath) else {
+                    guard let binary = await Self.pathForUse(config.cliPath, detected: detected) else {
                         throw ProviderError.agyNotFound
                     }
 
                     // 工作目录既是 AGY 的 workspace，也是这一轮截图的落脚点。
                     // 不指定的话 AGY 会把 GUI 进程的当前目录当成 workspace，
                     // 而那是用户的文件系统根目录。
-                    let directory = try CLITemporaryDirectory.create(prefix: "Wisp-agy")
-                    workDirectory = directory
+                    let directory = try box.makeWorkDirectory(prefix: "Wisp-agy")
 
                     var imagePaths: [String] = []
                     for (index, data) in flattened.images.enumerated() {
@@ -151,6 +155,8 @@ struct AgyCLIProvider: ChatProvider {
                                                model: config.model,
                                                workDirectory: directory,
                                                box: box,
+                                               timeout: timeout,
+                                               exitGrace: exitGrace,
                                                onText: { continuation.yield($0) })
                     continuation.finish()
                 } catch let error as ProviderError {
@@ -158,14 +164,16 @@ struct AgyCLIProvider: ChatProvider {
                 } catch is CancellationError {
                     continuation.finish(throwing: ProviderError.cancelled)
                 } catch {
-                    continuation.finish(throwing: ProviderError.network(error.localizedDescription))
+                    // 落盘、启动失败之类：是这次 CLI 调用没成，不是网络错误。
+                    continuation.finish(throwing: CLIProvider.agy.failure(
+                        stopped: box.reason, detail: error.localizedDescription, status: -1, timeout: timeout))
                 }
                 // 无论走哪条路都要清掉临时目录，里面有这一轮的屏幕截图。
-                if let workDirectory { CLITemporaryDirectory.remove(workDirectory) }
+                box.removeWorkDirectory()
             }
 
             let watchdog = Task.detached {
-                try? await Task.sleep(nanoseconds: UInt64(Self.wallClockTimeout * 1_000_000_000))
+                try? await Task.sleep(nanoseconds: UInt64(timeout * 1_000_000_000))
                 guard !Task.isCancelled else { return }
                 box.stop(.timedOut, onlyIfRunning: true)
             }
@@ -179,13 +187,15 @@ struct AgyCLIProvider: ChatProvider {
     }
 
     func validate(config: ProviderConfig) async throws {
-        guard let binary = await Self.pathForUse(config.cliPath) else { throw ProviderError.agyNotFound }
+        guard let binary = await Self.pathForUse(config.cliPath, detected: detected) else { throw ProviderError.agyNotFound }
         guard let result = await CLICommand.run(binary, ["--version"], timeout: 15) else {
             throw ProviderError.agyNotFound
         }
-        if result.timedOut { throw ProviderError.agyTimedOut(15) }
+        if result.timedOut {
+            throw ProviderError.agyTimedOut(15, detail: CLIDiagnostics.condense(result.stderr))
+        }
         guard result.status == 0 else {
-            throw ProviderError.agyFailed(Self.condense(result.stderr), status: result.status)
+            throw ProviderError.agyFailed(CLIDiagnostics.condense(result.stderr), status: result.status)
         }
     }
 
@@ -196,6 +206,8 @@ struct AgyCLIProvider: ChatProvider {
                                     model: String,
                                     workDirectory: URL,
                                     box: CLIRunBox,
+                                    timeout: TimeInterval,
+                                    exitGrace: TimeInterval,
                                     onText: (String) -> Void) async throws {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: binary)
@@ -203,7 +215,7 @@ struct AgyCLIProvider: ChatProvider {
 
         var arguments = ["-p", prompt,
                          "--output-format", "stream-json",
-                         "--print-timeout", "\(Int(wallClockTimeout))s",
+                         "--print-timeout", "\(Int(timeout))s",
                          "--sandbox"]
         if !model.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             arguments.append(contentsOf: ["--model", model])
@@ -227,13 +239,7 @@ struct AgyCLIProvider: ChatProvider {
         }
 
         defer {
-            if process.isRunning {
-                process.terminate()
-                DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 1) {
-                    if process.isRunning { kill(process.processIdentifier, SIGKILL) }
-                }
-                process.waitUntilExit()
-            }
+            if process.isRunning { process.waitForExit(until: Date()) }
             stderrHandle.readabilityHandler = nil
             box.finish()
         }
@@ -241,37 +247,46 @@ struct AgyCLIProvider: ChatProvider {
 
         var lines = CLIJSONLines()
         var state = StreamState()
+        var resultDeadline: Date?
         let handle = stdout.fileHandleForReading
-        while true {
+        while Date() < resultDeadline ?? .distantFuture {
             // 读干或进程退出都按 EOF 把残行冲出再收尾。
-            let chunk = PipePoll.awaitData(handle) { process.isRunning } ? handle.availableData : Data()
+            let chunk = PipePoll.awaitData(handle) {
+                process.isRunning && Date() < resultDeadline ?? .distantFuture
+            } ? handle.availableData : Data()
             for object in try lines.append(chunk, endOfFile: chunk.isEmpty) {
-                if let text = try state.receive(object, timeoutSeconds: Int(Self.wallClockTimeout)) { onText(text) }
+                if let text = try state.receive(object, timeoutSeconds: Int(timeout)) { onText(text) }
+                // 打完结果不一定马上退出，只再等几秒。
+                if state.completed, resultDeadline == nil {
+                    resultDeadline = Date().addingTimeInterval(exitGrace)
+                }
             }
             if chunk.isEmpty { break }
         }
-        process.waitUntilExit()
+        let stopped = process.waitForExit(until: resultDeadline)
         stderrBuffer.appendRemaining(from: stderrHandle)
 
-        if let reason = box.reason {
-            throw reason == .timedOut
-                ? ProviderError.agyTimedOut(Int(Self.wallClockTimeout))
-                : ProviderError.cancelled
-        }
-        guard process.terminationStatus == 0 else {
-            throw ProviderError.agyFailed(Self.condense(stderrBuffer.text), status: process.terminationStatus)
-        }
-        guard state.completed else {
-            throw ProviderError.agyFailed("AGY stream ended without a result", status: process.terminationStatus)
+        // 给出结果之后被停掉的（宽限用完，或看门狗先到），退出码不算数。
+        let exitAccepted = stopped || box.reason == .timedOut || process.terminationStatus == 0
+        guard box.reason != .cancelled, state.completed, exitAccepted else {
+            var detail = CLIDiagnostics.tail(stderr: stderrBuffer.text, stdout: lines.noise)
+            if detail.isEmpty, box.reason == nil, !state.completed { detail = "AGY stream ended without a result" }
+            throw CLIProvider.agy.failure(stopped: box.reason, detail: detail,
+                                          status: process.terminationStatus, timeout: timeout)
         }
     }
 
     // MARK: - 子进程
 
-    private static func pathForUse(_ configured: String) async -> String? {
+    static func pathForUse(_ configured: String,
+                           detected: () async -> String? = { await installedPath() }) async -> String? {
         let trimmed = configured.trimmingCharacters(in: .whitespacesAndNewlines)
         if !trimmed.isEmpty, FileManager.default.isExecutableFile(atPath: trimmed) { return trimmed }
-        return await latestDetectedPath() ?? detectedPath
+        return await detected()
+    }
+
+    private static func installedPath() async -> String? {
+        await latestDetectedPath() ?? detectedPath
     }
 
     private static func versionNumbers(at path: String) async -> [Int]? {
@@ -359,17 +374,11 @@ struct AgyCLIProvider: ChatProvider {
         }
 
         private static func failureDetail(_ object: [String: Any]) -> String {
-            if let error = object["error"] as? String, !error.isEmpty { return AgyCLIProvider.condense(error) }
+            if let error = object["error"] as? String, !error.isEmpty { return CLIDiagnostics.condense(error) }
             if let error = object["error"] as? [String: Any], let message = error["message"] as? String {
-                return AgyCLIProvider.condense(message)
+                return CLIDiagnostics.condense(message)
             }
             return "AGY status=\(object["status"] as? String ?? "ERROR")"
         }
-    }
-
-    private static func condense(_ text: String) -> String {
-        let meaningful = text.components(separatedBy: "\n")
-            .filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
-        return String(meaningful.suffix(4).joined(separator: "\n").prefix(400))
     }
 }

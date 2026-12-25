@@ -30,14 +30,14 @@ enum ProviderError: LocalizedError {
     case cancelled
     case codexNotFound
     case codexFailed(String, status: Int32)
-    case codexTimedOut(Int)
+    case codexTimedOut(Int, detail: String = "")
     case agyNotFound
     case agyFailed(String, status: Int32)
-    case agyTimedOut(Int)
+    case agyTimedOut(Int, detail: String = "")
     case claudeCodeNotFound
     case claudeCodeSignedOut
     case claudeCodeFailed(String, status: Int32)
-    case claudeCodeTimedOut(Int)
+    case claudeCodeTimedOut(Int, detail: String = "")
     case ollamaNotRunning
     /// Ollama 在运行，只是迟迟没有返回内容（多半在加载模型）。
     case ollamaTimedOut(Int)
@@ -88,22 +88,22 @@ enum ProviderError: LocalizedError {
             return String(localized: "找不到 codex 可执行文件。请在设置里填它的完整路径，或先装好 Codex Cli。")
         case .codexFailed(let detail, let status):
             return String(localized: "codex 执行失败（退出码 \(status)）：\(detail)")
-        case .codexTimedOut(let seconds):
-            return String(localized: "codex 超过 \(seconds) 秒没有返回，已经把它停掉了。可以换个更小的模型，或者先在终端直接跑一次 codex 确认它是通的。")
+        case .codexTimedOut(let seconds, let detail):
+            return String(localized: "codex 超过 \(seconds) 秒没有返回，已经把它停掉了。可以换个更小的模型，或者先在终端直接跑一次 codex 确认它是通的。") + Self.lastOutput(detail)
         case .agyNotFound:
             return String(localized: "找不到 agy 可执行文件。请先安装并登录 Antigravity Cli，或在设置里填它的完整路径。")
         case .agyFailed(let detail, let status):
             return String(localized: "agy 执行失败（退出码 \(status)）：\(detail)")
-        case .agyTimedOut(let seconds):
-            return String(localized: "agy 超过 \(seconds) 秒没有返回，已经把它停掉了。可以换个更小的模型，或先在终端直接跑一次 agy 确认它是通的。")
+        case .agyTimedOut(let seconds, let detail):
+            return String(localized: "agy 超过 \(seconds) 秒没有返回，已经把它停掉了。可以换个更小的模型，或先在终端直接跑一次 agy 确认它是通的。") + Self.lastOutput(detail)
         case .claudeCodeNotFound:
             return String(localized: "找不到 claude 可执行文件。请先安装 Claude Code，或在设置里填它的完整路径。")
         case .claudeCodeSignedOut:
             return String(localized: "Claude Code 还没有登录。在终端跑一次 `claude auth login`，之后回到这里再测一次。")
         case .claudeCodeFailed(let detail, let status):
             return String(localized: "claude 执行失败（退出码 \(status)）：\(detail)")
-        case .claudeCodeTimedOut(let seconds):
-            return String(localized: "claude 超过 \(seconds) 秒没有返回，已经把它停掉了。可以换个更小的模型，或先在终端直接跑一次 claude 确认它是通的。")
+        case .claudeCodeTimedOut(let seconds, let detail):
+            return String(localized: "claude 超过 \(seconds) 秒没有返回，已经把它停掉了。可以换个更小的模型，或先在终端直接跑一次 claude 确认它是通的。") + Self.lastOutput(detail)
         case .ollamaNotRunning:
             return String(localized: "Ollama 没在运行。在设置里点「启动 Ollama」，或在终端跑 `ollama serve`。")
         case .ollamaTimedOut(let seconds):
@@ -113,6 +113,11 @@ enum ProviderError: LocalizedError {
         case .timedOut(let seconds):
             return String(localized: "等了 \(seconds) 秒还没有任何响应，已经中断。可能是网络不稳，或者这个接口太慢。")
         }
+    }
+
+    /// CLI 超时时附上它最后说了什么：卡在登录这类交互上时，原因就在这几行里。
+    private static func lastOutput(_ detail: String) -> String {
+        detail.isEmpty ? "" : String(localized: "\n它最后输出的内容：\(detail)")
     }
 }
 
@@ -391,9 +396,9 @@ enum CLICommand {
     }
 }
 
-/// CLI 图片输入的短生命周期工作目录。目录权限固定为 0700，命令结束后由
-/// provider 调用 `remove`；应用被强制终止留下的孤儿目录由下次启动时的
-/// `sweepOrphans` 清理，再往后系统临时目录仍会负责回收。
+/// CLI 图片输入的短生命周期工作目录。目录权限固定为 0700，命令结束后删掉；
+/// 应用正常退出时由 `CLIRuns.terminateAll` 删，被强制终止留下的孤儿目录由下次
+/// 启动时的 `sweepOrphans` 清理，再往后系统临时目录仍会负责回收。
 enum CLITemporaryDirectory {
     static func create(prefix: String) throws -> URL {
         let directory = FileManager.default.temporaryDirectory
@@ -551,6 +556,8 @@ enum CLIPrompt {
 /// Codex 调用会被提前 60 秒掐掉，用户还看不出为什么独独这家先超时。
 enum CLIWallClock {
     static let timeout: TimeInterval = 300
+    /// CLI 给出最终结果后，留给它自己退出的时间。
+    static let exitGrace: TimeInterval = 3
 }
 
 /// CLI 子进程的 stderr 累积。三个 CLI provider 共用这一份，别再各抄一份。

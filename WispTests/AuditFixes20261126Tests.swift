@@ -50,22 +50,25 @@ final class AuditFixes20261126Tests: XCTestCase {
             ],
         ]
         XCTAssertThrowsError(try state.receive(payload, timeoutSeconds: 180)) { error in
-            guard case ProviderError.agyTimedOut(let seconds) = error else {
+            guard case ProviderError.agyTimedOut(let seconds, _) = error else {
                 return XCTFail("Expected agyTimedOut, got \(error)")
             }
             XCTAssertEqual(seconds, 180)
         }
     }
 
-    func testClaudeCodeStreamEventsEmitBlockBoundaryOnMessageStart() {
+    func testClaudeCodeStreamEventsEmitBlockBoundaryOnMessageStart() throws {
         let startLine = #"{"type":"stream_event","event":{"type":"message_start","message":{"id":"msg_1"}}}"#
         let deltaLine = #"{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"Hello"}}}"#
-        if case .blockBoundary = ClaudeCodeCLIProvider.event(in: startLine) {
+        func object(_ line: String) throws -> [String: Any] {
+            try XCTUnwrap(JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any])
+        }
+        if case .blockBoundary = ClaudeCodeCLIProvider.event(in: try object(startLine)) {
             // Expected
         } else {
             XCTFail("Expected .blockBoundary on message_start")
         }
-        if case .text(let value) = ClaudeCodeCLIProvider.event(in: deltaLine) {
+        if case .text(let value) = ClaudeCodeCLIProvider.event(in: try object(deltaLine)) {
             XCTAssertEqual(value, "Hello")
         } else {
             XCTFail("Expected .text delta")
