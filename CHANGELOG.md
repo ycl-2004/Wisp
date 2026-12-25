@@ -23,6 +23,15 @@
   another user takes over the session.
 - Streamed text reaches the screen about 25 times a second, and the conversation is saved
   every 3 seconds while an answer is written.
+- A long answer is laid out as it scrolls into view. Writing a 40,000-character answer takes
+  about half of one CPU core instead of all of it, and about a third of the memory.
+- The panel reads Codex's model list from disk only when that file changed, not on every
+  redraw.
+- Caption commands ask through the panel's connection while no API key is stored, instead
+  of failing with "no API key".
+- Wording: shorter explanations and tooltips, "CLI" spelled the same everywhere, English
+  buttons in title case, and one way of saying that a deletion cannot be undone. The welcome
+  page says that settings stay on this Mac, not "everything".
 
 ### Fixed
 
@@ -31,7 +40,12 @@
   forever. Stopping captions stops the answer being generated for the caption
   conversation. Answers over 40,000 characters keep their formatting. Table separators
   with one or two dashes render. Redrawing during a streamed answer no longer wipes an
-  input method's composition.
+  input method's composition. A question that got no answer, because the request failed or
+  was stopped before any text arrived, is taken out of the conversation instead of piling
+  up, and what it took from the input box returns there: the typed or spoken question, or
+  the draft a command carried. It stays in the conversation when that text cannot go back
+  (something else was typed meanwhile, another conversation is open, or Wisp is quitting).
+  Deep re-answer tells apart two pages whose long URLs share their first 500 characters.
 - Hold to Ask: words spoken while an answer is being written go to the input box instead
   of being discarded. A sentence whose ending was not recognized waits in the input box
   instead of being sent. Releasing before the microphone is ready says so.
@@ -39,7 +53,12 @@
   second, is not a tap. Key chords keep the modifiers held at key-down, so the release
   order no longer changes what is matched or recorded. The standard shortcut keeps working
   until an enhanced key is recorded and Accessibility is granted, and the island, the menu
-  and Settings show the shortcut that actually works.
+  and Settings show the shortcut that actually works. Recording pauses Wisp's global
+  shortcuts, so a combination another Wisp shortcut uses can be pressed and is refused with
+  an explanation instead of firing. A modifier pressed in the middle of a drag is not a tap.
+  Granting or revoking Accessibility takes effect without switching back to Wisp. Closing
+  Settings or switching to another app ends a recording. A shortcut on an F key, an arrow
+  or another navigation key is compared correctly with Wisp's other shortcuts.
 - Commands: the default commands keep their shortcuts across launches. Shortcut records
   that belong to no command are removed.
 - Panel: the collapsed panel no longer cuts off the input box when a notice row is shown.
@@ -50,24 +69,35 @@
   it instead of "Unknown app" with no screenshot.
 - Screen sharing: the presentation display leaves out excluded apps and apps hidden from
   entire-screen captures. Entire-screen captures cut those apps by application, so a
-  window opened just before the capture stays out.
+  window opened just before the capture stays out. Changing either list while the
+  presentation display is on takes effect at once.
 - API: a timeout or disconnect after text arrived is reported as a cut answer, not as
   being offline. A reply that is a web page or another API points at the Base URL, 404 and
   redirects mention `/v1`, and 403 keeps the server's message. Test Connection accepts a
-  gateway that answers with an event stream. A slow Ollama is no longer called "not
-  running". Errors that say to check the Base URL offer Open Settings.
+  gateway that answers with an event stream. A slow or unreachable Ollama is no longer called "not
+  running", in answers or in Settings. Errors that say to check the Base URL offer Open Settings.
 - Agent CLIs: stray or half-written output lines are skipped and a run is judged by its
   stop reason, exit status and output, the same way for all three CLIs. Timeouts carry the
-  CLI's last output. Quitting stops running CLI processes and deletes their temporary
-  directories.
+  CLI's last output. Quitting or stopping an answer stops the CLI together with the processes
+  it started (MCP servers and other helpers), and quitting deletes the temporary directories.
+  A version or model-list check that times out does the same.
 - Prompt: titles, URLs, selected text and page text can no longer close the context block
-  or speak as the user. Selected text has the same length limit as page text.
+  or speak as the user. Selected text has the same length limit as page text. Page text sits
+  between its own tags, so a line of dashes in a page reaches the model unchanged, and every
+  section of the prompt given to a CLI starts with a label.
 - Settings: the Capture page says when macOS refused to let Wisp read a browser's
   settings, instead of "no Chromium profile". The two switches on the Privacy page can be
   operated with VoiceOver and Voice Control. A model switched elsewhere updates the custom
-  model fields. A connection test whose settings changed while it ran is discarded. The
-  first-run page shows the enhanced shortcut in use.
-- Data: Delete All Data & Settings also turns off Launch at Login. Release builds ignore
+  model fields. A connection test whose settings changed while it ran is discarded, and
+  Settings says so. The
+  first-run page shows the enhanced shortcut in use. The Model page says when a typed CLI
+  path cannot be run and another copy is used instead. The General page no longer shows
+  "Login Items: Setup Required" before Launch at Login was ever turned on. Capture mode
+  says it applies in Deep mode, window capture says it falls back to the whole screen, and
+  the language note matches the menu.
+- Quitting: Wisp quits when asked while the welcome page or another sheet is open.
+- Data: Conversation files keep at most 500 characters of a page URL. Delete All Data &
+  Settings also turns off Launch at Login. Release builds ignore
   the diagnostic-file switch left on by a Debug build and delete its files at launch.
 - English: counts use the singular for one, and the notch pill's "generating" text is
   translated.

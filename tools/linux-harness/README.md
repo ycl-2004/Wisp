@@ -89,7 +89,7 @@ live in `WispTests` and run in both places.
 
 ## Results
 
-2026-12-25, macOS (Swift 6.4.4, Xcode 27.3): **289 tests, 0 failures, 3 skipped**
+2026-12-26, macOS (Swift 6.4.4, Xcode 27.3): **295 tests, 0 failures, 3 skipped**
 (the three need a real Ollama via `OLLAMA_E2E`). The Linux run of this layout has
 not been repeated since the restructure.
 

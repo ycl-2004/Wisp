@@ -50,12 +50,16 @@ directory to `0700`, including existing installations when accessed. This
 restricts other local accounts, not processes running as you, administrators,
 backup software, or copies made earlier. Page text captured from a
 logged-in page is stored there in full, up to the page-text limit, and is not
-evicted by age — it stays until you delete it. Settings → Data → Delete All Data & Settings removes
+evicted by age — it stays until you delete it. The page URL saved with it is cut to 500
+characters, the same form the model is given. Settings → Data → Delete All Data & Settings removes
 the conversation file, the debug files, and the Keychain entries, resets settings to defaults,
 and turns off Launch at Login.
 
 An answer still being written is saved with a mark saying it is incomplete, so
 quitting mid-answer leaves the part that arrived, not an answer that reads as finished.
+A question that got no answer at all is taken out of the conversation again, unless the
+text it took from the input box cannot go back there (something else was typed meanwhile,
+another conversation is open, or Wisp is quitting); then it stays in the conversation.
 
 Conversation and turn counts are limited in Settings → Data (defaults: ten
 conversations, thirty user turns each). These are not strict byte limits: message
@@ -85,8 +89,9 @@ turning captions off do. No audio, transcript or session file is written.
 A command set to attach the other side's words (Settings → Commands, for example the
 default Quick Ask and Ask About Screen) sends your question, those words, and a screenshot
 if the command asks for one, to the model connection. By default that is the API
-connection configured in Settings → Model even when the panel uses an Agent CLI
-(Settings → Audio can switch this off). These questions and answers live in a
+connection configured in Settings → Model even when the panel uses an Agent CLI or Ollama
+(Settings → Audio can switch this off). While no API key is stored, the panel's connection
+is used instead. These questions and answers live in a
 conversation that is never written to `conversations.json` and is discarded when
 captions are turned off. Nothing is sent from recognition on its own, except with
 **Answer automatically (experimental)**, off by default: when the other side ends a
@@ -182,7 +187,8 @@ traffic. Use direct API mode when this wider boundary is unacceptable.
 The CLIs run as child processes of Wisp. When one of them reads a folder macOS
 protects (Desktop, Documents, Downloads), the permission prompt names Wisp, and
 the choice is recorded for Wisp. Quitting Wisp or stopping an answer stops the
-CLI process it started.
+CLI process it started and the processes that CLI started, such as MCP servers. A
+helper that detached itself from the CLI keeps running.
 
 There is nothing else. No telemetry, no analytics, no crash reporting, no
 sync service, no account.

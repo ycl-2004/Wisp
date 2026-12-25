@@ -85,7 +85,7 @@ and the other side's voice is sent to Soniox; usually better with English terms 
 speech). Measured with Apple's recognizer on synthetic Mandarin with English terms played
 through QuickTime: a sentence's caption settles 0.35–1.2 s after it ends. Caption questions
 go to the API connection from Settings → Model by default, even when the panel uses an Agent
-CLI. [Details and measurements](docs/live-listening.md).
+CLI or Ollama; without an API key they use the panel's connection. [Details and measurements](docs/live-listening.md).
 
 **Hold to ask** (Settings → Audio, unassigned by default): hold the shortcut, say your
 question, release. Wisp sends the recognized text with the current screen context and
@@ -181,7 +181,7 @@ open "$HOME/Applications/Wisp.app"
 
 **Sharing the entire screen in a meeting**
 
-In **Settings → Privacy**, turn on **Hide Wisp from Sharing/Recording**. If the switch is already on, click **Start Presentation Display**. Wait for the prompt to share, then choose **Entire Screen → Wisp Presentation** in your meeting. Work on your main display as usual. Stop sharing in the meeting before disconnecting the presentation display.
+In **Settings → Privacy**, turn on **Hide Wisp from Sharing & Recording**. If the switch is already on, click **Start Presentation Display**. Wait for the prompt to share, then choose **Entire Screen → Wisp Presentation** in your meeting. Work on your main display as usual. Stop sharing in the meeting before disconnecting the presentation display.
 
 The 1080p extended display shows regular application windows from your main display. Wisp filters out its own process before drawing frames there. The source menu bar, Dock, wallpaper and audio are omitted. New regular apps can take a couple of seconds to appear. This requires Screen Recording permission and a macOS version that supports the optional virtual display interface. Sharing your physical display uses the legacy window-hiding behavior below. [Local receiver test results](docs/evidence/presentation-display-20261118.json).
 
@@ -197,7 +197,7 @@ The 1080p extended display shows regular application windows from your main disp
   Apple treats this as a legacy mechanism and explicitly says not to rely on it
   to prevent capture. Results depend on macOS and the recorder's capture path;
   the switch being on is not proof that the receiving side cannot see Wisp.
-- Toggle **Hide from Capture** in the menu bar, or use
+- Toggle **Hide from Sharing & Recording** in the menu bar, or use
   Settings → Privacy. Turn it off to record Wisp demos.
 - Local tests on macOS 26.6.1 hid synthetic windows using Wisp's production
   hiding code from ScreenCaptureKit display screenshots and video frames.
