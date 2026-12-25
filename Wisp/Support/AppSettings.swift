@@ -77,6 +77,9 @@ final class AppSettings: ObservableObject {
     @Published private(set) var dataWipeCount = 0
 
     private let d: UserDefaults
+    /// 调试转储的开关文件和产物放在哪。nil 是应用支持目录；测试换成临时目录。
+    private let supportOverride: URL?
+    private let allowsDebugDump: Bool
 
     private enum K {
         static let providerKind = "providerKind"
@@ -94,6 +97,7 @@ final class AppSettings: ObservableObject {
         static let claudeCodeModel = "claudeCodeModel"
         static let model = "model"
         static let excludedBundleIDs = "excludedBundleIDs"
+        static let passwordAppsExcluded = "passwordAppsExcluded"
         static let pageTextLimit = "pageTextLimit"
         static let captureMode = "captureMode"
         static let captureScope = "captureScope"
@@ -152,12 +156,18 @@ final class AppSettings: ObservableObject {
             islandAnchor, appLanguage, listeningEnabled,
             responseMode, responseModels, settingsTab,
             listeningPreferences, quickCommands, captionCommandsSeeded,
-            appleLanguages,
+            appleLanguages, passwordAppsExcluded,
         ]
     }
 
-    init(defaults: UserDefaults = .standard) {
+    /// 系统「密码」和 Bitwarden：后加进默认排除名单的两项，老用户另补一次。
+    private static let passwordApps = ["com.apple.Passwords", "com.bitwarden.desktop"]
+
+    init(defaults: UserDefaults = .standard, supportDirectory: URL? = nil,
+         allowsDebugDump: Bool = AppSettings.buildAllowsDebugDump) {
         d = defaults
+        supportOverride = supportDirectory
+        self.allowsDebugDump = allowsDebugDump
         d.register(defaults: [
             K.providerKind: ProviderKind.openAICompatible.rawValue,
             K.baseURL: CloudProvider.openRouter.baseURL ?? "",
@@ -175,7 +185,7 @@ final class AppSettings: ObservableObject {
                 "com.1password.1password",
                 "com.apple.keychainaccess",
                 "com.agilebits.onepassword7",
-            ],
+            ] + Self.passwordApps,
             K.pageTextLimit: 60_000,
             K.captureMode: CaptureMode.pageText.rawValue,
             K.captureScope: CaptureScope.window.rawValue,
@@ -195,6 +205,17 @@ final class AppSettings: ObservableObject {
             K.appLanguage: "system",
             K.listeningEnabled: true,
         ])
+        addPasswordAppExclusions()
+    }
+
+    /// register(defaults:) 够不到改过排除名单的用户，所以补一次并记下来：
+    /// 之后删掉哪一项都不会再被加回去。
+    private func addPasswordAppExclusions() {
+        guard !d.bool(forKey: K.passwordAppsExcluded) else { return }
+        let current = excludedBundleIDs
+        let missing = Self.passwordApps.filter { !current.contains($0) }
+        if !missing.isEmpty { d.set(current + missing, forKey: K.excludedBundleIDs) }
+        d.set(true, forKey: K.passwordAppsExcluded)
     }
 
     var providerKind: String {
@@ -338,7 +359,7 @@ final class AppSettings: ObservableObject {
         set { d.set(newValue, forKey: K.screenHiddenBundleIDs); objectWillChange.send() }
     }
 
-    /// 整屏截图里要挖掉的全部应用。排除的应用任何时候都不截，所以一并算进来。
+    /// 整屏画面（整屏截图和演示屏）里要挖掉的全部应用。排除的应用任何时候都不截，所以一并算进来。
     var screenCaptureHiddenBundleIDs: Set<String> {
         Set(screenHiddenBundleIDs).union(excludedBundleIDs)
     }
@@ -380,6 +401,8 @@ final class AppSettings: ObservableObject {
         }
     }
 
+    private var support: URL { supportOverride ?? Self.supportDirectory }
+
     /// 调试转储（last-context.json / last-screenshot.jpg）不能只认 defaults
     /// 里的布尔值（#39）：应用没有沙盒，同用户的任何进程都能用
     /// `defaults write` 把它打开，再到固定路径读走截图 — 等于借 Wisp 的
@@ -388,21 +411,44 @@ final class AppSettings: ObservableObject {
     /// 单翻 defaults 键、文件不在，转储保持关闭。诚实地说，这挡的是
     /// 顺手翻键的脚本和普通恶意软件；铁了心读源码仿造文件的同用户进程
     /// 不在此列 — 那种对手也不缺别的办法。
-    private static var debugDumpArmFile: URL {
-        supportDirectory.appendingPathComponent("debug-dump.armed")
+    private var debugDumpArmFile: URL { support.appendingPathComponent("debug-dump.armed") }
+
+    /// 调试转储只有 DEBUG 构建认。Debug 和 Release 用同一个 bundle id 和应用支持目录，
+    /// 在 Debug 版里开过的开关，Release 版一律当作没开。
+    static var buildAllowsDebugDump: Bool {
+        #if DEBUG
+        return true
+        #else
+        return false
+        #endif
+    }
+
+    /// 转储文件所在的目录。
+    static func debugDumpDirectory(in support: URL) -> URL {
+        support.appendingPathComponent("debug", isDirectory: true)
+    }
+
+    /// 启动时调用：不认调试转储的构建，把 Debug 版留下的文件删掉。
+    func discardUnsupportedDebugDump() {
+        if !allowsDebugDump { removeDebugDump() }
+    }
+
+    private func removeDebugDump() {
+        try? FileManager.default.removeItem(at: Self.debugDumpDirectory(in: support))
+        try? FileManager.default.removeItem(at: debugDumpArmFile)
     }
 
     var debugDumpEnabled: Bool {
         get {
-            d.bool(forKey: K.debugDumpEnabled)
-                && FileManager.default.fileExists(atPath: Self.debugDumpArmFile.path)
+            allowsDebugDump && d.bool(forKey: K.debugDumpEnabled)
+                && FileManager.default.fileExists(atPath: debugDumpArmFile.path)
         }
         set {
             d.set(newValue, forKey: K.debugDumpEnabled)
             if newValue {
-                try? Data().write(to: Self.debugDumpArmFile)
+                try? Data().write(to: debugDumpArmFile)
             } else {
-                try? FileManager.default.removeItem(at: Self.debugDumpArmFile)
+                removeDebugDump()
             }
             objectWillChange.send()
         }
@@ -607,6 +653,8 @@ final class AppSettings: ObservableObject {
         for key in K.all + K.retired {
             d.removeObject(forKey: key)
         }
+        // 名单回到注册默认值，「补过了」的记号也要回到首次启动后的状态。
+        addPasswordAppExclusions()
         dataWipeCount &+= 1
         objectWillChange.send()
     }

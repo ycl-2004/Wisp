@@ -90,6 +90,36 @@ final class CaptureScopeTests: XCTestCase {
                                                        mainID: 9, hiddenID: 9))
     }
 
+    func testPasswordAppsAreExcludedByDefault() throws {
+        let settings = AppSettings(defaults: try isolatedDefaults())
+        XCTAssertTrue(settings.isExcluded(bundleID: "com.apple.Passwords"))
+        XCTAssertTrue(settings.isExcluded(bundleID: "com.bitwarden.desktop"))
+    }
+
+    func testAnEditedExclusionListGetsThePasswordAppsExactlyOnce() throws {
+        let defaults = try isolatedDefaults()
+        // 旧版本里改过名单的用户：register 的默认值够不到。
+        defaults.set(["test.bank"], forKey: "excludedBundleIDs")
+        let settings = AppSettings(defaults: defaults)
+        XCTAssertEqual(settings.excludedBundleIDs, ["test.bank", "com.apple.Passwords", "com.bitwarden.desktop"])
+
+        settings.excludedBundleIDs = ["test.bank", "com.bitwarden.desktop"]
+        XCTAssertEqual(AppSettings(defaults: defaults).excludedBundleIDs, ["test.bank", "com.bitwarden.desktop"])
+    }
+
+    func testRemovingAPasswordAppSticksOnAFreshInstallAndAfterAWipe() throws {
+        let defaults = try isolatedDefaults()
+        let settings = AppSettings(defaults: defaults)
+        settings.excludedBundleIDs.removeAll { $0 == "com.apple.Passwords" }
+        XCTAssertFalse(AppSettings(defaults: defaults).isExcluded(bundleID: "com.apple.Passwords"))
+
+        try settings.wipeLocalData(in: FileManager.default.temporaryDirectory
+            .appendingPathComponent("WispTests.CaptureScope.\(UUID().uuidString)"))
+        XCTAssertTrue(settings.isExcluded(bundleID: "com.apple.Passwords"))
+        settings.excludedBundleIDs.removeAll { $0 == "com.apple.Passwords" }
+        XCTAssertFalse(AppSettings(defaults: defaults).isExcluded(bundleID: "com.apple.Passwords"))
+    }
+
     func testPromptSaysWhenTheScreenshotIsTheWholeScreen() throws {
         var packet = ContextPacket(appName: "FocusApp", bundleID: "test.focus")
         packet.windowTitle = "Notes"

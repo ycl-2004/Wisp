@@ -48,7 +48,7 @@ final class AppSettingsWipeTests: XCTestCase {
         "islandAnchor", "appLanguage", "listeningEnabled",
         "responseMode", "responseModels", "settingsTab",
         "listeningPreferences", "quickCommands", "captionCommandsSeeded",
-        "AppleLanguages",
+        "AppleLanguages", "passwordAppsExcluded",
         // Left behind by removed features (recording notes, cursor lock, local speech models).
         "notesText", "notesPanelFrame", "localCursorEnabled", "localSpeechScanRequested",
     ]
@@ -85,6 +85,8 @@ final class AppSettingsWipeTests: XCTestCase {
             "com.1password.1password",
             "com.apple.keychainaccess",
             "com.agilebits.onepassword7",
+            "com.apple.Passwords",
+            "com.bitwarden.desktop",
         ])
         // Unregistered keys are simply absent again.
         XCTAssertNil(settings.lastUpdateCheck)

@@ -73,6 +73,8 @@ struct DataSettingsView: View {
         captions.stop()
         PresentationDisplay.shared.stop()
         PanelController.shared.hide()
+        // 登录项登记在系统里，不在 UserDefaults，要单独撤掉；撤不掉也照样删数据，最后说一声。
+        try? LaunchAtLogin.set(false)
         let keysRemoved = KeychainStore.deleteAll()
         do {
             try settings.wipeLocalData(in: AppSettings.supportDirectory)
@@ -93,8 +95,12 @@ struct DataSettingsView: View {
         QuickCommandStore.shared.restoreDefaults()
         KeyboardShortcuts.reset(KeyboardShortcuts.Name.appDefined)
         AppDelegate.applyShortcutTrigger()
-        wipeResult = keysRemoved
+        var result = keysRemoved
             ? String(localized: "全部数据已删除。")
             : String(localized: "记录已删除，但 API Key 没能从钥匙串里全部删掉。请重启应用后再试一次清除。")
+        if LaunchAtLogin.isEnabled {
+            result += "\n" + String(localized: "「登录时启动」没能关掉，请到「系统设置 → 通用 → 登录项与扩展」里移除 Wisp。")
+        }
+        wipeResult = result
     }
 }

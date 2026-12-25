@@ -279,7 +279,7 @@ enum ContextCapture {
 
     /// 把最近一次采集写到 ~/Library/Application Support/Wisp/debug/
     static func dumpForDebug(_ packet: ContextPacket) {
-        let dir = AppSettings.supportDirectory.appendingPathComponent("debug", isDirectory: true)
+        let dir = AppSettings.debugDumpDirectory(in: AppSettings.supportDirectory)
         guard (try? AppSettings.ensurePrivateDirectory(dir)) != nil else { return }
 
         var json: [String: Any] = [

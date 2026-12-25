@@ -188,10 +188,14 @@ struct CaptureSettingsView: View {
                         }
                     }
                 }
-                Button("排除当前应用") { model.excludeCurrentApp() }
-                    .disabled(model.packet?.bundleID == nil)
+                HStack {
+                    Button("排除当前应用") { model.excludeCurrentApp() }
+                        .disabled(model.packet?.bundleID == nil)
+                    // 不用先在那个应用前面呼出 Wisp（那会先截它一张图）就能排除。
+                    ExcludeRunningAppMenu()
+                }
             } header: {
-                SettingsSectionHeader("排除的应用", info: String(localized: "排除后不截图，也不读取浏览器页面；整屏截图时也会被挖掉。"))
+                SettingsSectionHeader("排除的应用", info: String(localized: "排除后不截图，也不读取浏览器页面；整屏截图和演示屏画面里也会被挖掉。"))
             }
         }
         .formStyle(.grouped)
@@ -230,18 +234,77 @@ struct CaptureSettingsView: View {
     }
 }
 
+/// 挑应用时列表里的一项。整屏隐藏和排除两份名单都从正在运行的应用里挑。
+private struct AppEntry: Identifiable {
+    let bundleID: String
+    let name: String
+    let icon: NSImage?
+    var id: String { bundleID }
+
+    /// 正在运行的普通应用，Wisp 自己除外。按 bundle id 去重。
+    static func running() -> [String: AppEntry] {
+        let ownBundleID = Bundle.main.bundleIdentifier
+        var entries: [String: AppEntry] = [:]
+        for app in NSWorkspace.shared.runningApplications where app.activationPolicy == .regular {
+            guard let bundleID = app.bundleIdentifier, bundleID != ownBundleID else { continue }
+            entries[bundleID] = AppEntry(bundleID: bundleID, name: app.localizedName ?? bundleID, icon: app.icon)
+        }
+        return entries
+    }
+
+    static func sorted(_ entries: [String: AppEntry]) -> [AppEntry] {
+        entries.values.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+}
+
+private extension View {
+    /// 出现时读一次，之后有应用启动或退出再读。
+    func reloadingWithRunningApps(_ reload: @escaping () -> Void) -> some View {
+        onAppear(perform: reload)
+            .onReceive(NSWorkspace.shared.notificationCenter
+                .publisher(for: NSWorkspace.didLaunchApplicationNotification)) { _ in reload() }
+            .onReceive(NSWorkspace.shared.notificationCenter
+                .publisher(for: NSWorkspace.didTerminateApplicationNotification)) { _ in reload() }
+    }
+}
+
+/// 从正在运行的应用里挑一个加进「排除的应用」。
+private struct ExcludeRunningAppMenu: View {
+    @ObservedObject private var settings = AppSettings.shared
+    @State private var apps: [AppEntry] = []
+
+    var body: some View {
+        let candidates = apps.filter { !settings.isExcluded(bundleID: $0.bundleID) }
+        Menu("从运行中的应用添加") {
+            ForEach(candidates) { app in
+                Button {
+                    settings.excludedBundleIDs.append(app.bundleID)
+                } label: {
+                    if let icon = app.icon {
+                        Image(nsImage: menuSized(icon))
+                    }
+                    Text(app.name)
+                }
+            }
+        }
+        .fixedSize()
+        .disabled(candidates.isEmpty)
+        .reloadingWithRunningApps { apps = AppEntry.sorted(AppEntry.running()) }
+    }
+
+    /// 菜单项按图片自身尺寸画，不认 SwiftUI 的 frame。
+    private func menuSized(_ icon: NSImage) -> NSImage {
+        let small = icon.copy() as? NSImage ?? icon
+        small.size = NSSize(width: 16, height: 16)
+        return small
+    }
+}
+
 /// 整屏截图时挖掉哪些应用。按应用勾而不是按窗口：窗口编号每次开关都会变，记不住。
 /// 列出正在运行的普通应用，再加上勾过但此刻没开的，方便取消勾选。
 private struct ScreenHiddenAppsPicker: View {
     @ObservedObject private var settings = AppSettings.shared
-    @State private var apps: [Entry] = []
-
-    struct Entry: Identifiable {
-        let bundleID: String
-        let name: String
-        let icon: NSImage?
-        var id: String { bundleID }
-    }
+    @State private var apps: [AppEntry] = []
 
     private let columns = [GridItem(.flexible(), alignment: .leading),
                            GridItem(.flexible(), alignment: .leading)]
@@ -251,7 +314,7 @@ private struct ScreenHiddenAppsPicker: View {
             HStack(spacing: 5) {
                 Text("整屏时不截的应用")
                     .font(.system(size: 12, weight: .medium))
-                InfoButton(message: String(localized: "勾选的应用不会出现在整屏截图里。「排除的应用」任何时候都不截，在这里显示为已勾选。"))
+                InfoButton(message: String(localized: "勾选的应用不会出现在整屏截图和演示屏画面里。「排除的应用」任何时候都不截，在这里显示为已勾选。"))
             }
             LazyVGrid(columns: columns, alignment: .leading, spacing: 6) {
                 ForEach(apps) { app in
@@ -275,11 +338,7 @@ private struct ScreenHiddenAppsPicker: View {
                 }
             }
         }
-        .onAppear(perform: reload)
-        .onReceive(NSWorkspace.shared.notificationCenter
-            .publisher(for: NSWorkspace.didLaunchApplicationNotification)) { _ in reload() }
-        .onReceive(NSWorkspace.shared.notificationCenter
-            .publisher(for: NSWorkspace.didTerminateApplicationNotification)) { _ in reload() }
+        .reloadingWithRunningApps(reload)
     }
 
     private func hidden(_ bundleID: String, alwaysHidden: Bool) -> Binding<Bool> {
@@ -294,18 +353,13 @@ private struct ScreenHiddenAppsPicker: View {
     }
 
     private func reload() {
-        let ownBundleID = Bundle.main.bundleIdentifier
-        var entries: [String: Entry] = [:]
-        for app in NSWorkspace.shared.runningApplications where app.activationPolicy == .regular {
-            guard let bundleID = app.bundleIdentifier, bundleID != ownBundleID else { continue }
-            entries[bundleID] = Entry(bundleID: bundleID, name: app.localizedName ?? bundleID, icon: app.icon)
-        }
+        var entries = AppEntry.running()
         for bundleID in settings.screenHiddenBundleIDs where entries[bundleID] == nil {
             let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID)
-            entries[bundleID] = Entry(bundleID: bundleID,
-                                      name: url?.deletingPathExtension().lastPathComponent ?? bundleID,
-                                      icon: url.map { NSWorkspace.shared.icon(forFile: $0.path) })
+            entries[bundleID] = AppEntry(bundleID: bundleID,
+                                         name: url?.deletingPathExtension().lastPathComponent ?? bundleID,
+                                         icon: url.map { NSWorkspace.shared.icon(forFile: $0.path) })
         }
-        apps = entries.values.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        apps = AppEntry.sorted(entries)
     }
 }
